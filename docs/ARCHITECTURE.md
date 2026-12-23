@@ -244,3 +244,35 @@ Notebooks 03 and 04 use `notebook_experiment` and one ignored `artifacts/noteboo
 The final implementation passed actual localhost HTTP proxy qualification: DVC-restored 7200 rows -> direct fit -> tracking experiment 1 -> logistic/histogram version 1 -> server stop/restart with identical SQLite/artifact stores -> exact-version HTTP artifact download -> checksum verification and bit-for-bit equality of all 1200 logistic test probabilities. Artifact SHA-256: 6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949. Both server instances were stopped. No implementation changed after this qualification.
 
 Fresh-kernel sequential notebook times: EDA 5.157 s (two plots), preprocessing 1.978 s, modeling 5.366 s (four plots), deployment 4.934 s. Total 17.447 s; sampled aggregate process-tree peak 441270272 bytes. Deployment also passed standalone before the sequence. Forty-five tests passed at 92.35% coverage. Project size grew about 15 MiB in R2; dependencies were unchanged. Existing synthetic-data, local-trust and bounded-workload limitations remain.
+
+
+## M1.4 local API qualification
+
+`liquiditygraph.api:create_app` loads one explicit model name/version from a trusted configured registry during lifespan startup. Checksum, canonical feature order, required metadata, consumed dataset lineage against MLflow run tags, horizon and validation-selected threshold must agree. Failure leaves readiness false and inference unavailable; health remains process liveness. Once loaded, requests never contact MLflow or follow aliases. Qualification used logistic version 1 and serving continued after the tracking server stopped.
+
+API v1: GET /healthz, /readyz, /v1/model; POST /v1/predict and /v1/predict/batch; GET /metrics and automatic /openapi.json. Single request: schema_version=1 and features mapping with exactly the flat SCHEMA names; batch replaces features with rows. Strict finite numeric values, established nonnegative liquidity/volumes/count/volatility and rejection ratios in [0,1] are enforced. Missing/extra fields fail; utilization and net flows may be signed. No missing-value imputation. Responses return probability, classification, approved threshold, immutable model identity, horizon, generated request ID and synthetic-model provenance. No real-world banking-risk validity is implied.
+
+Defaults: one Uvicorn worker, 64 rows/batch, 262144 body bytes, four admitted prediction requests, one numerical thread. Admission covers body processing through inference and fails immediately with 503 when saturated, avoiding an application inference queue. Body chunks are bounded before JSON parsing; oversized bodies/batches return 413, validation errors 422, unavailable models 503, unexpected failures sanitized 500. CPU inference runs in the threadpool; shared fitted models are read-only. `preprocess` and `postprocess` are reusable outside request handling. A later KServe integration can replace the local probability call between them while preserving API schemas; no remote backend or manifests exist now.
+
+Structured JSON logs include request ID, bounded endpoint, status, duration, version, batch size and error category, without payloads or paths. Per-app Prometheus registries expose request counts/latency, inference latency/failures, prediction count, in-flight and readiness gauges; request IDs are never metric labels. Keep unauthenticated access localhost-only until NGINX/authenticated deployment qualification. Slow-client timeouts and upstream connection/rate limits remain deployment concerns; the current gate bounds admitted prediction work only.
+
+Runtime qualified: FastAPI 0.168.4, Pydantic 2.14.4, Uvicorn 0.58.0, HTTPX 0.29.0 and prometheus-client 0.27.0 on Python 3.14.10, installed from wheels (universal wheels plus Linux amd64 Pydantic core). TestClient emits a Starlette HTTPX deprecation warning; runtime tests pass, and no extra HTTPX2 dependency was introduced.
+
+Final bounded trials used 64 requests per combination after three warmups, localhost one-worker logistic inference and four admission slots. Latencies include all HTTP outcomes. Rejections at concurrency above four are recorded explicitly, not omitted from throughput. These short laptop trials do not estimate production capacity.
+
+| Batch | Concurrency | Successful requests/s | Predictions/s | P50/P95/P99 ms | Error rate | Server CPU seconds |
+|---|---|---|---|---|---|---|
+| 1 | 1 | 632.5 | 632.5 | 1.54/1.88/2.15 | 0.00% | 0.07 |
+| 1 | 4 | 847.4 | 847.4 | 4.55/5.84/6.17 | 0.00% | 0.07 |
+| 1 | 8 | 552.7 | 552.7 | 2.49/9.94/10.88 | 65.62% | 0.04 |
+| 1 | 16 | 395.4 | 395.4 | 4.99/15.79/20.64 | 78.12% | 0.03 |
+| 16 | 1 | 489.5 | 7832.1 | 1.96/2.46/2.59 | 0.00% | 0.10 |
+| 16 | 4 | 597.7 | 9562.5 | 6.91/8.68/9.47 | 0.00% | 0.10 |
+| 16 | 8 | 422.9 | 6766.0 | 3.16/12.92/13.32 | 65.62% | 0.05 |
+| 16 | 16 | 451.7 | 7227.3 | 10.34/23.60/28.53 | 59.38% | 0.05 |
+| 64 | 1 | 274.2 | 17547.7 | 3.44/4.59/5.78 | 0.00% | 0.17 |
+| 64 | 4 | 325.9 | 20856.0 | 12.44/15.19/16.12 | 0.00% | 0.17 |
+| 64 | 8 | 280.9 | 17974.6 | 5.37/20.65/22.48 | 64.06% | 0.09 |
+| 64 | 16 | 284.2 | 18190.6 | 14.75/29.52/35.34 | 64.06% | 0.08 |
+
+Final HTTP qualification verified single and batch 16/64 probability parity within 1e-14, classifications at the recorded threshold and inference after MLflow shutdown. Aggregate peak client/server/MLflow process-tree RSS was 1106886656 bytes, below 2 GiB. All qualification processes were stopped. Fifty-five tests pass with 93.20% coverage. Four notebook regressions passed in 5.750/1.918/5.333/4.918 seconds, total 17.933 seconds and 441167872-byte process-tree peak, preserving two EDA and four modeling plots. Generated stores/logs remain outside Git.
