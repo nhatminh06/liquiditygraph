@@ -61,3 +61,5 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 ## Progress and blockers
 
 M0.0 documentation bootstrap is complete. M0.1 broad dependency investigation remains unfinished; qualify infrastructure dependencies when their implementation milestones begin. M0.2 establishes the Python development foundation with locked uv dependencies, lint, formatting, coverage and CI; hosted CI remains unverified until a remote run. Docker daemon access remains blocked, and the course matrix awaits comparison with original documents. Future milestone progress belongs here, with reproducible evidence linked when generated.
+
+M1.0: synthetic USD contracts, deterministic generator, settlement, streaming JSONL and CLI implemented. Local tests and the 81% coverage gate pass. Bounded 1k/10k/100k event trials used about 0.24/2.40/23.99 MB output and peak child RSS about 20.8 MB. Larger data, public-source contracts, notebooks, and ML baseline remain M1 work. M0.1 broad dependency research remains deferred to each implementation milestone.

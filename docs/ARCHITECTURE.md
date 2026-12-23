@@ -184,3 +184,9 @@ Use upstream release notes and compatibility matrices at execution time; record 
 | Large data qualification | 100 MB, 1 GB, 10 GB, 50 GB, 110+ GB | 10 GB and above in cloud only; 110+ GB cloud only |
 
 M0.0 budget: documentation and Git metadata only, no image pulls, cloud resources, datasets or running containers. Existing projects and Docker resources are protected.
+
+## M1.0 financial contracts and settlement
+
+Schema version 1 uses immutable institution and transaction records. Institution fields: stable ID, category, initial liquidity in USD cents, currency. Transaction fields: sequential unique event ID, schema version, timezone-aware timestamp, sender, receiver, positive amount in USD cents, category, settlement outcome, and scenario. Invalid records fail validation. The generator seeds Python's local PRNG, assigns sequential IDs and deterministic timestamps, and emits one JSONL event at a time. The manifest records configuration, seed, counts, byte size, SHA-256, and synthetic provenance. Validation checks contracts, sequential IDs, counts, size, and checksum; replaying the generator is the stronger accounting check. Neither data nor manifest is committed. No real exposure network or verified event label is implied.
+
+The closed-system model starts each institution with configured liquidity. Settlement debits and credits by the same integer amount only when the sender has sufficient funds; otherwise it records `rejected_insufficient_liquidity`. It does not model fees, credit lines, netting, reversals, concurrent settlement, or currencies beyond USD. Pressure changes sender selection, and elevated activity shortens intervals; neither scenario injects funds.
