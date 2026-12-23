@@ -460,3 +460,100 @@ The unexecuted `ingest` adapter validates source checksum/manifest with independ
 Future S3A must align hadoop-aws exactly with the selected Hadoop client and use that release's AWS SDK dependency set; no arbitrary SDK replacement or cloud connector is installed. Apache guidance: https://hadoop.apache.org/docs/stable/hadoop-aws/tools/hadoop-aws/troubleshooting_s3a.html . Trino compatibility remains protocol/table-feature based, not guaranteed by Spark version; keep optional Delta features disabled until M2.2 qualification. No S3, Trino or distributed services were deployed.
 
 Verification: 63 tests passed, 87.98% coverage, independent reconciliation/dedup/window fixtures passed. All four notebook regressions passed (6.273/1.972/5.459/4.918 s), total 18.626 s, process-tree peak 436256768 bytes. No actual Spark throughput/elapsed/peak-memory or Delta storage metrics exist because runtime was blocked. Workspace remains ~2.6 GiB and 79 GiB free; temporary filesystem ended with 1.4 GiB free after failed scanner download. No unrelated resource cleanup occurred. Scanner temporary growth was not separately isolated, so the incremental storage target is not asserted as qualified.
+
+
+### M2.1-R1 persistent scanner qualification
+
+Owner-proposed revised limits are applied only to this qualification: persistent scanner cache <=5 GiB, additional JVM qualification storage <=5 GiB, project <=40 GB, Spark process tree <=4 GB, aggregate containers <=8 GB, preferred reserve 30 GB and hard stop below 25 GB. No prior rejected-image execution is authorized by this change. Host mounts, Docker settings and unrelated resources were not changed.
+
+Root cause: workspace/Docker filesystem had 79 GiB free, but /tmp was a separate 7.7 GiB tmpfs with 6.4 GiB used and 1.4 GiB free. The Java DB compressed archive was ~973 MiB and extraction/database plus scan temporary storage exceeded that tmpfs. /tmp had ~1.87 million free inodes (7% inode use), so this was byte-capacity exhaustion, not inode exhaustion. Workspace reports no fixed inode count. The previous scan failure explicitly named /tmp/trivy-*/oci-download-*/javadb.tar.gz. Workspace capacity did not protect /tmp.
+
+Installed Trivy 0.77.0 supports --cache-dir; upstream guidance confirms Unix TMPDIR controls temporary storage: https://trivy.dev/docs/latest/guide/references/troubleshooting/ . `make scan-spark` now uses project-owned .build/trivy and .build/scanner-tmp on the workspace volume. It checks free disk >=25 GiB and existing cache/temp budgets <=5 GiB before scanning. No --skip-java, severity suppression or ignore-unfixed is used. The target completed all analyses and correctly failed with scanner exit 1 / make exit 2 on security findings. Cleanup is Trivy's own temporary-file cleanup only; no unrelated artifacts were deleted.
+
+A current Java DB already existed in the default cache. It was copied read-only to the project cache (reflink where supported), and hashes of source and destination matched. General DB freshness: updated 2026-12-23T19:14:37Z, next update 2026-12-24T19:14:37Z. Java DB: updated 2026-12-22T00:59:44Z, next update 2026-12-25T00:59:44Z. These validity windows covered the scans; automatic updates remain enabled. General DB SHA-256 10a7ba4d87e33963b0210180cd787124f41294c980922a39081a66c39619b432; Java DB SHA-256 24c49b65e3419417b1cf1ec7b1b150edb475cddf4f92718b282de74aa78b8a36. Hash equality establishes copy integrity, not independent publisher authentication.
+
+| Candidate | Immutable identity | Static runtime evidence | HIGH | CRITICAL | Result |
+|---|---|---|---:|---:|---|
+| Existing protected Spark/Delta | sha256:9f18d58fc659e838087f928517761d01c1129378353627bbef7d6e4199298d8e | Spark 3.5.5, Delta Python package 3.3.2, Scala 2.12.18, Hadoop 3.3.4, image JAVA_VERSION jdk-11.0.26+4; Ubuntu 20.04 | 154 | 5 | Rejected; never executed |
+| Single official alternative | apache/spark@sha256:2c76b24fdc1b9e3b20eec48684d2de7d3c5e639e2ab1620ca08f00b1c485d2bf | Spark 4.0.5, Scala 2.13.16, Hadoop 3.4.1; tag specifies Java21/Python3/Ubuntu22.04, exact Java/Python patch and Delta installation not qualified | 1012 | 61 | Rejected; never executed |
+
+The existing candidate completed OS, Java and Python analysis (63 OS findings, 90 Java findings, six Python findings). Trivy also warns Ubuntu 20.04 is out of supported security updates, so detection completeness cannot establish absence of other flaws. The official alternative completed OS and Java analysis (978 OS findings, 95 Java findings); Delta 4.0.1 remains a documented compatibility candidate, not an installed/qualified component. Only one additional candidate was evaluated, via remote-image analysis; no container or new runtime was started. The 20-minute additional investigation limit was respected.
+
+SBOM SHA-256 identities: existing candidate 8622d8abb59898337fbbbf2c66cc4f7b4c9293820f36a8ab5d95e22e6c9b3863; alternative fb3b768571eff2c02ce97531f3eb1cd3a22a0bc627505158b8a418da873ffecb. Complete raw scans and CycloneDX SBOMs remain ignored under .build. Scan identity hashes and critical finding details are preserved below as compact reproducibility evidence.
+
+m21r-spark-scan.json SHA-256 `9b8966312c60db9853b745e291fad23d8655e48780fb2e0d27145faf39b06a90`
+
+- CVE-2026-75595: io.netty:netty-handler 4.1.96.Final (fix: 4.2.17.Final, 4.1.137.Final)
+- CVE-2024-47561: org.apache.avro:avro 1.7.7 (fix: 1.11.4)
+- CVE-2022-46337: org.apache.derby:derby 10.14.2.0 (fix: 10.14.2.1, 10.16.1.2, 10.15.2.1)
+- CVE-2023-44981: org.apache.zookeeper:zookeeper 3.6.3 (fix: 3.7.2, 3.8.3, 3.9.1)
+- CVE-2019-10202: org.codehaus.jackson:jackson-mapper-asl 1.9.13 (fix: not listed)
+
+m21r-spark4-scan.json SHA-256 `d13c5d3d4dbfbc42668e7c057dc1426cbefeadb2f1de0d0ab881d263ab0e4aa5`
+
+- CVE-2023-53867: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2024-50286: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2025-37777: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-100026: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-138816: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-139112: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-139113: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-139115: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-139150: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-139159: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-139281: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-139316: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-139590: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-139801: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-143136: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-143137: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-143201: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-143205: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-143234: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-143253: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-143346: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-143490: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-145924: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-146177: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-63825: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-63940: linux-libc-dev 5.15.0-202.212 (fix: 5.15.0-203.213)
+- CVE-2026-68426: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-72399: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-74345: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-89530: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-89652: linux-libc-dev 5.15.0-202.212 (fix: 5.15.0-204.214)
+- CVE-2026-89659: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-89708: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-90037: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-90162: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-93221: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-98365: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-98432: linux-libc-dev 5.15.0-202.212 (fix: 5.15.0-203.213)
+- CVE-2026-98805: linux-libc-dev 5.15.0-202.212 (fix: 5.15.0-204.214)
+- CVE-2026-99287: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-99306: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-99310: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-99343: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-99344: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-99355: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-99362: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-99366: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-99460: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-99540: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-99590: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-99676: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-99852: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-99890: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-99896: linux-libc-dev 5.15.0-202.212 (fix: not listed)
+- CVE-2026-75595: io.netty:netty-handler 4.1.118.Final (fix: 4.2.17.Final, 4.1.137.Final); io.netty:netty-handler 4.1.118.Final (fix: 4.2.17.Final, 4.1.137.Final)
+- CVE-2024-47561: org.apache.avro:avro 1.9.2 (fix: 1.11.4)
+- CVE-2022-46337: org.apache.derby:derby 10.16.1.1 (fix: 10.14.2.1, 10.16.1.2, 10.15.2.1)
+- CVE-2025-14813: org.bouncycastle:bcprov-jdk18on 1.80 (fix: 1.80.2, 1.81.1, 1.84)
+- CVE-2026-8763: org.bouncycastle:bcprov-jdk18on 1.80 (fix: 1.85)
+- CVE-2019-10202: org.codehaus.jackson:jackson-mapper-asl 1.9.13 (fix: not listed)
+
+No runtime security gate passed. Therefore no local[2] execution, Delta write/read/history, actual runtime feature parity, idempotency/restart trials or 1k/10k/100k performance measurements were authorized or performed. Existing independent batch contracts/parity fixtures passed; those results do not qualify Spark adapters. No adapter changes were made in R1.
+
+Final resources: project scanner cache 3.4 GiB (below5), temporary directory zero after scans (observed 252 MiB during remote analysis; peak not sampled), non-scanner project files ~707 MiB, project total ~4.1 GiB plus existing external dependency cache ~614 MiB. Reused/protected Docker images and research resources remained unchanged. Workspace free disk remained79 GiB; no additional JVM runtime installation. General and Java DB limits were respected at observed checkpoints; the Make preflight is not a filesystem quota.
+
+Regression evidence: 63 tests passed, 87.98% coverage. All four notebooks executed from fresh kernels in 6.832/1.983/5.449/4.935 seconds (total19.217 seconds), peak sampled process-tree RSS437563392 bytes. M1.5 image security and M2.0 storage runtime blockers remain preserved. Next decision must establish a supported security-qualified Spark/Delta distribution; do not execute either rejected image or continue to Trino deployment.
