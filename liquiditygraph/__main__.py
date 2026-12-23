@@ -31,6 +31,9 @@ def main() -> int:
     evaluation = commands.add_parser("evaluate")
     evaluation.add_argument("--model", type=Path, required=True)
     evaluation.add_argument("--trusted-local-artifact", action="store_true")
+    dataset = commands.add_parser("dataset")
+    dataset.add_argument("--seed", type=int, default=42)
+    dataset.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
         if args.command == "generate":
@@ -47,6 +50,15 @@ def main() -> int:
             result = export(config, args.output)
         elif args.command == "validate":
             result = validate_dataset(args.input)
+        elif args.command == "dataset":
+            from .ml import build_dataset
+
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            rows = build_dataset(args.seed)
+            args.output.write_text(
+                "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows)
+            )
+            result = {"rows": len(rows)}
         elif args.command == "train":
             from .ml import run_experiment
 

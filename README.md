@@ -25,3 +25,11 @@ Independent dataset validation now requires a manifest with final per-institutio
 Run `uv run --locked python -m liquiditygraph train --seed 42 --output artifacts/baseline`, then `uv run --locked python -m liquiditygraph evaluate --model artifacts/baseline --trusted-local-artifact`. Evaluation regenerates the frozen synthetic dataset and verifies its checksum. Only use artifacts you created and trust: pickle loading can execute code, and a checksum alone does not authenticate the author. Generated models and metrics remain ignored under `artifacts/`.
 
 The experiment compares training prevalence, current-stress persistence, scaled logistic regression, and bounded histogram boosting. Entire simulation runs belong to one partition; thresholds use validation data only. Outputs include test metrics, scenario/current-stress subgroups, configuration, feature order, split metadata, and checksums. Synthetic performance establishes software behavior, not real-world financial validity.
+
+## Local lifecycle and notebooks
+
+Run `make notebooks` from the repository root to execute exactly four bounded notebooks sequentially in fresh kernels; outputs remain uncommitted. If host cache locations are read-only, set `MPLCONFIGDIR`, `IPYTHONDIR`, `JUPYTER_DATA_DIR` and `JUPYTER_RUNTIME_DIR` to writable task-local directories. Notebook kernels require localhost sockets.
+
+Generate versioned data with `uv run python -m liquiditygraph dataset --seed 42 --output data/training.jsonl`. Configure your own external local remote using `dvc remote modify --local local url /your/local/storage`, then `dvc push data/training.jsonl.dvc`. Set `DVC_SITE_CACHE_DIR` to a writable directory if needed. The remote path is intentionally uncommitted.
+
+`liquiditygraph.lifecycle.track`, `promote` and `retrieve` provide local SQLite tracking, explicit validation-based alias assignment and exact-version retrieval. Treat the local registry and artifacts as trusted inputs; pickle checksums do not establish provenance against malicious replacement.
