@@ -6,4 +6,8 @@ A planned distributed financial risk intelligence and MLOps platform. M0.0 docum
 - [Roadmap and provisional course requirements](docs/ROADMAP.md)
 - [Architecture, decisions, qualification and budgets](docs/ARCHITECTURE.md)
 
-Next: qualify Spark and genuine MinIO dependencies within the documented resource limits. Cloud provisioning requires separate authorization.
+## Python development
+
+Use Python 3.14 and uv. Run `make setup` to install locked dependencies, `make test` for Pytest with the 81% coverage gate, `make lint` for Ruff, `make format` to format code, and `make check` for all local gates. CI runs the same `make check` command on pushes and pull requests.
+
+Next: M1 financial data contracts and baseline. Infrastructure dependencies will be qualified when their implementation begins. Cloud provisioning requires separate authorization.

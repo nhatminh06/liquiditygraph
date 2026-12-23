@@ -60,4 +60,4 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 
 ## Progress and blockers
 
-M0.0 documentation bootstrap is complete; local infrastructure qualification remains blocked by Docker daemon permission denial. Course matrix awaits comparison with original documents. Future milestone progress belongs here, with reproducible evidence linked when generated.
+M0.0 documentation bootstrap is complete. M0.1 broad dependency investigation remains unfinished; qualify infrastructure dependencies when their implementation milestones begin. M0.2 establishes the Python development foundation with locked uv dependencies, lint, formatting, coverage and CI; hosted CI remains unverified until a remote run. Docker daemon access remains blocked, and the course matrix awaits comparison with original documents. Future milestone progress belongs here, with reproducible evidence linked when generated.
