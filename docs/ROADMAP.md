@@ -1,0 +1,63 @@
+# Development roadmap
+
+Each gate requires logs, configuration revision, data provenance, measured resource use and a documented result. Dataset stages: 100 MB (M1), 1 GB (M6 boundary), 10 GB (M7), 50 GB and 110+ GB (M8). 10 GB and larger stages run only in cloud.
+
+| Milestone | Scope | Dependencies | Deliverables | Acceptance gate | Evidence | Resource budget | Exclusions |
+|---|---|---|---|---|---|---|---|
+| M0 | Foundation and dependency qualification | None | Architecture decisions, matrix and qualification plan | Five-file bootstrap, verified links and local commit | Commit, checked links, syntax and execution report | Documentation only | No installed infrastructure |
+| M1 | Financial data contracts and ML baseline | M0 | Provenance schema, public source inventory, 100 MB synthetic sample, baseline and notebooks | Contracts and reproducible baseline; coverage >80% | Versioned run log, metrics and review record | <1 GB local data; <=2 GB RAM | No production risk claim |
+| M2 | Batch data platform | M1 | Qualified MinIO, Spark, Delta Lake, Trino and Airflow in isolated profile | Batch replay, persistence and query agreement | Versioned run log, metrics and review record | <=8 GB containers; <=1 GB local data | No concurrent streaming stack |
+| M3 | Streaming data platform | M2 | Kafka, Flink windows and Redis feature delivery | Late-event replay and online/offline parity | Versioned run log, metrics and review record | <=8 GB containers; <=1 GB local data | No full stack |
+| M4 | Kubernetes and GitOps | M3 | kind, Helm, Argo CD, monitoring and approved CI promotion | Drift, rollback, auth, HPA, trace and logging tests | Versioned run log, metrics and review record | <=8 GB containers; one profile | No GKE |
+| M5 | Advanced MLOps and event-driven serving | M4 | KServe, Kubeflow, Knative, Evidently and MLflow retrieval | Scale-to-zero, pipeline and anomaly event evidence | Versioned run log, metrics and review record | <=8 GB containers; one profile | No cloud qualification |
+| M6 | Financial graph and Rust simulation | M1 | Simulated graph, contagion scenarios and Monte Carlo engine | Seeded replay and sensitivity checks | Versioned run log, metrics and review record | 100 MB to 1 GB local | No real exposure claims |
+| M7 | Cloud integration | M2-M5 | GKE, GCS, Artifact Registry and cloud profile tests | MinIO, Flink, Spark and Airflow cloud logs | Versioned run log, metrics and review record | Approved cloud budget; 10 GB stage | No 110 GB yet |
+| M8 | Greater-than-100-GB data qualification | M7 | Cloud-only 50 GB then 110+ GB dataset run | Inventory >100 GB, reproducible jobs and cost metrics | Versioned run log, metrics and review record | Cloud only; zero local large data | No local 10/50/110 GB |
+| M9 | Reliability, security and performance evaluation | M5-M8 | Failure drills, scans, policy and load results | SLO, recovery, vulnerability and cost evidence | Versioned run log, metrics and review record | One profile; approved cloud budget | No unreviewed production deployment |
+| M10 | Final release and course demonstration | M9 | README, evidence index and videos | Complete module workflow demonstration | Versioned run log, metrics and review record | Documentation and bounded replay | No new platform features |
+
+## Course requirements (provisional)
+
+| Module | Requirement | Milestone | Acceptance evidence | Status |
+|---|---|---|---|---|
+| I | Python and Pytest coverage strictly above 80% | M1 | Coverage report >80% and tests pass | Planned |
+| I | Automated testing followed by image building | M4 | CI log shows test gate before build | Planned |
+| I | Manual deployment authorization | M4 | Approval record precedes promotion | Planned |
+| I | Prometheus and Grafana system monitoring | M4 | Metrics and dashboard capture | Planned |
+| I | Evidently data drift monitoring | M5 | Drift report on baseline and shifted sample | Planned |
+| I | Distributed tracing | M4 | Cross-service trace in Tempo | Planned |
+| I | Centralized logging | M4 | Correlated logs in Loki | Planned |
+| I | FastAPI preprocessing and postprocessing | M1 | API contract test covers both | Planned |
+| I | Horizontal Pod Autoscaling | M4 | Load test records replica change | Planned |
+| I | KServe scale-to-zero | M5 | Idle zero and cold-start trace | Planned |
+| I | NGINX authentication | M4 | Unauthorized request denied | Planned |
+| I | Kubernetes infrastructure as code | M4 | Reproducible cluster manifests | Planned |
+| I | MLflow and DVC versioning | M1 | Model and data revision linked | Planned |
+| I | Model retrieval from MLflow during image build | M5 | Build log and immutable model version | Planned |
+| I | Helm | M4 | Chart lint and installed release | Planned |
+| I | Cloud Kubernetes deployment | M7 | GKE acceptance run | Planned |
+| I | Notebook-based EDA, preprocessing, modeling and deployment preparation | M1 | Four reproducible notebooks or clearly separated sections | Planned |
+| I | GitHub feature branches, pull requests and documentation | M4 | Reviewed PR and updated docs | Planned |
+| II | Genuine MinIO | M2 | Provenance and persistence test | Planned |
+| II | Trino | M2 | Query Delta table | Planned |
+| II | Delta Lake | M2 | Read/write and schema test | Planned |
+| II | Spark batch processing | M2 | Deterministic batch output | Planned |
+| II | Kafka or qualifying broker | M3 | Replayable event log | Planned |
+| II | Flink streaming with window processing | M3 | Late-event window test | Planned |
+| II | Airflow orchestration | M2 | DAG retry evidence | Planned |
+| II | Feature distribution | M3 | Offline/online feature parity | Planned |
+| II | Actual cloud qualification of MinIO, Flink, Spark and Airflow | M7 | Cloud logs for all four | Planned |
+| II | Dataset exceeding 100 GB | M8 | Cloud dataset inventory >100 GB and query evidence | Planned |
+| II | README and complete workflow demonstration video | M10 | README and recorded end-to-end demo | Planned |
+| III | API serving | M1 | Contract and response test | Planned |
+| III | KServe | M5 | Inference deployment evidence | Planned |
+| III | Kubeflow Pipelines | M5 | Pipeline run and artifact lineage | Planned |
+| III | Knative Eventing-based logging | M5 | Event trace to log sink | Planned |
+| III | Knative-based real-time anomaly detection | M5 | Event-to-alert test | Planned |
+| III | GKE deployment | M7 | Cloud cluster qualification log | Planned |
+| III | Cloud object storage for model artifacts | M7 | GCS object checksum and access test | Planned |
+| III | README and complete workflow demonstration video | M10 | README and recorded end-to-end demo | Planned |
+
+## Progress and blockers
+
+M0.0 documentation bootstrap is complete; local infrastructure qualification remains blocked by Docker daemon permission denial. Course matrix awaits comparison with original documents. Future milestone progress belongs here, with reproducible evidence linked when generated.
