@@ -19,3 +19,9 @@ Run `uv run --locked python -m liquiditygraph generate --institutions 20 --trans
 This is an educational closed-system settlement model: a successful event moves funds between institutions, and insufficient funds rejects the event without changing balances. It is not a banking ledger or regulatory risk model. All records are synthetic and contain no real personal identifiers or verified liquidity-event labels.
 
 Independent dataset validation now requires a manifest with final per-institution balances; regenerate older datasets. `liquiditygraph.features.features` computes reference trailing features and `training_rows` adds future stress labels for bounded Python workloads. The FRED CSV parser is fixture-tested; live public-data ingestion and availability-aware joins remain pending.
+
+## Synthetic ML baseline
+
+Run `uv run --locked python -m liquiditygraph train --seed 42 --output artifacts/baseline`, then `uv run --locked python -m liquiditygraph evaluate --model artifacts/baseline --trusted-local-artifact`. Evaluation regenerates the frozen synthetic dataset and verifies its checksum. Only use artifacts you created and trust: pickle loading can execute code, and a checksum alone does not authenticate the author. Generated models and metrics remain ignored under `artifacts/`.
+
+The experiment compares training prevalence, current-stress persistence, scaled logistic regression, and bounded histogram boosting. Entire simulation runs belong to one partition; thresholds use validation data only. Outputs include test metrics, scenario/current-stress subgroups, configuration, feature order, split metadata, and checksums. Synthetic performance establishes software behavior, not real-world financial validity.
