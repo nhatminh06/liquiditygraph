@@ -77,8 +77,15 @@ def export(config: Config, output: Path) -> dict:
     output.parent.mkdir(parents=True, exist_ok=True)
     digest = hashlib.sha256()
     count = settled = size = 0
+    balances = {
+        f"institution-{i:03d}": config.initial_liquidity
+        for i in range(config.institutions)
+    }
     with output.open("wb") as stream:
         for event in generate(config):
+            if event.outcome == "settled":
+                balances[event.sender] -= event.amount
+                balances[event.receiver] += event.amount
             record = asdict(event)
             record["timestamp"] = event.timestamp.isoformat()
             line = (
@@ -100,7 +107,8 @@ def export(config: Config, output: Path) -> dict:
         "sha256": digest.hexdigest(),
         "provenance": "synthetic",
         "initial_total_liquidity": config.institutions * config.initial_liquidity,
-        "final_total_liquidity": config.institutions * config.initial_liquidity,
+        "final_total_liquidity": sum(balances.values()),
+        "final_balances": balances,
     }
     Path(str(output) + ".manifest.json").write_text(
         json.dumps(manifest, sort_keys=True, indent=2) + "\n"
@@ -109,6 +117,15 @@ def export(config: Config, output: Path) -> dict:
 
 
 def validate_dataset(path: Path) -> dict:
+    manifest_path = Path(str(path) + ".manifest.json")
+    manifest = json.loads(manifest_path.read_text())
+    config = manifest["config"]
+    balances = {
+        f"institution-{i:03d}": config["initial_liquidity"]
+        for i in range(config["institutions"])
+    }
+    total = sum(balances.values())
+    previous = None
     count = settled = 0
     digest = hashlib.sha256()
     size = 0
@@ -125,10 +142,33 @@ def validate_dataset(path: Path) -> dict:
                     raise ValueError("duplicate or pending event")
             except (ValueError, TypeError, KeyError) as exc:
                 raise ValueError(f"invalid event at line {number}: {exc}") from exc
+            if event.sender not in balances or event.receiver not in balances:
+                raise ValueError("unknown institution")
+            if type(event.amount) is not int or (
+                previous is not None and event.timestamp < previous
+            ):
+                raise ValueError("invalid amount or order")
+            previous = event.timestamp
+            expected = (
+                "settled"
+                if balances[event.sender] >= event.amount
+                else "rejected_insufficient_liquidity"
+            )
+            if event.outcome != expected:
+                raise ValueError("incorrect settlement outcome")
+            if expected == "settled":
+                balances[event.sender] -= event.amount
+                balances[event.receiver] += event.amount
+            if min(balances.values()) < 0 or sum(balances.values()) != total:
+                raise ValueError("accounting invariant violation")
             digest.update(line)
             size += len(line)
             count += 1
             settled += event.outcome == "settled"
+    if balances != manifest.get("final_balances") or total != manifest.get(
+        "final_total_liquidity"
+    ):
+        raise ValueError("final balance mismatch")
     result = {
         "events": count,
         "settled": settled,

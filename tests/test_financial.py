@@ -162,3 +162,60 @@ def test_cli_in_process(tmp_path: Path, monkeypatch, capsys):
     with pytest.raises(SystemExit) as exc:
         main()
     assert exc.value.code == 2
+
+
+def test_replay_corruption(tmp_path):
+    config = Config(3, 20, 1, "normal", NOW, 10, 1000, 100)
+    path = tmp_path / "events.jsonl"
+    manifest = export(config, path)
+    manifest["sha256"] = "bad"
+    Path(str(path) + ".manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="manifest"):
+        validate_dataset(path)
+    export(config, path)
+    records = path.read_text().splitlines()
+    record = json.loads(records[0])
+    record["outcome"] = "rejected_insufficient_liquidity"
+    records[0] = json.dumps(record)
+    path.write_text("\n".join(records) + "\n")
+    with pytest.raises(ValueError, match="outcome"):
+        validate_dataset(path)
+
+
+def test_features_ignore_future():
+    from datetime import timedelta
+
+    from liquiditygraph.features import features
+
+    events = list(generate(Config(3, 20, 1, "normal", NOW, 10, 1000, 100)))
+    initial = {f"institution-{i:03d}": 1000 for i in range(3)}
+    point = NOW + timedelta(seconds=60)
+    assert features(events, initial, point) == features(events[:7], initial, point)
+    rows = features(events, initial, point)
+    assert sum(row["available_liquidity"] for row in rows) == 3000
+    assert rows[0]["60"]["transaction_count"] <= 6
+
+
+def test_labels_and_source():
+    from datetime import timedelta
+
+    from liquiditygraph.features import training_rows
+    from liquiditygraph.sources import parse_fred_csv
+
+    events = list(generate(Config(3, 200, 1, "pressure", NOW, 10, 100, 100)))
+    initial = {f"institution-{i:03d}": 100 for i in range(3)}
+    rows = list(training_rows(events, initial, [NOW, NOW + timedelta(seconds=1900)]))
+    assert len(rows) == 3
+    assert rows == list(training_rows(events, initial, [NOW]))
+    assert all(row["label"] in (0, 1) for row in rows)
+    parsed = list(
+        parse_fred_csv(
+            "observation_date,TEST\n2020-01-01,.\n2020-02-01,1.2\n",
+            "TEST",
+            NOW,
+            "index",
+        )
+    )
+    assert parsed[0]["value"] is None and parsed[1]["value"] == "1.2"
+    assert parsed[1]["available_at"] is None
+    assert parsed[1]["provenance"] == "parser_fixture"
