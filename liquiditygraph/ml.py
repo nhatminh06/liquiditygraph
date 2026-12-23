@@ -90,8 +90,51 @@ def probabilities(model, x):
     return model.predict_proba(x)[:, 1]
 
 
-def run_experiment(seed, output, runs_per_scenario=12, points=40):
-    rows = build_dataset(seed, runs_per_scenario, points)
+def read_dataset(path, expected_sha256):
+    blob = Path(path).read_bytes()
+    if not expected_sha256 or hashlib.sha256(blob).hexdigest() != expected_sha256:
+        raise ValueError("dataset checksum mismatch")
+    rows = [json.loads(line) for line in blob.splitlines()]
+    runs = {}
+    previous = {}
+    for row in rows:
+        if (
+            row.get("split") not in {"train", "validation", "test"}
+            or row.get("provenance") != "synthetic"
+            or type(row.get("label")) is not int
+            or row["label"] not in (0, 1)
+        ):
+            raise ValueError("invalid dataset partition or label")
+        run = row["run_id"]
+        if run in runs and runs[run] != row["split"]:
+            raise ValueError("run crosses partitions")
+        runs[run] = row["split"]
+        timestamp = datetime.fromisoformat(row["prediction_timestamp"])
+        if timestamp.tzinfo is None or (run in previous and timestamp < previous[run]):
+            raise ValueError("invalid temporal ordering")
+        previous[run] = timestamp
+    matrix(rows, SCHEMA)
+    if set(runs.values()) != {"train", "validation", "test"}:
+        raise ValueError("missing partition")
+    return rows
+
+
+def run_experiment(
+    seed,
+    output,
+    runs_per_scenario=12,
+    points=40,
+    dataset=None,
+    expected_sha256=None,
+    dvc_identity=None,
+):
+    if dataset is not None and not dvc_identity:
+        raise ValueError("missing DVC identity")
+    rows = (
+        read_dataset(dataset, expected_sha256)
+        if dataset is not None
+        else build_dataset(seed, runs_per_scenario, points)
+    )
     partitions = {
         s: [r for r in rows if r["split"] == s] for s in ("train", "validation", "test")
     }
@@ -142,6 +185,11 @@ def run_experiment(seed, output, runs_per_scenario=12, points=40):
                 ),
             }
             for scenario in ("normal", "pressure", "elevated")
+        }
+    if dataset is not None:
+        report["consumed_dataset"] = {
+            "sha256": expected_sha256,
+            "dvc_identity": dvc_identity,
         }
     thresholds = {}
     with threadpool_limits(limits=1):

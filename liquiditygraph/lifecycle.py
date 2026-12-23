@@ -11,6 +11,8 @@ from .ml import load_artifact
 
 
 def client(root):
+    if str(root).startswith("http://127.0.0.1:"):
+        return MlflowClient(tracking_uri=str(root))
     root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=True)
     return MlflowClient(tracking_uri=f"sqlite:///{root / 'tracking.db'}")
@@ -27,7 +29,9 @@ def track(model, root):
         if experiment
         else api.create_experiment(
             "liquiditygraph",
-            artifact_location=(Path(root).resolve() / "artifacts").as_uri(),
+            artifact_location=None
+            if str(root).startswith("http://")
+            else (Path(root).resolve() / "artifacts").as_uri(),
         )
     )
     versions = {}
@@ -46,9 +50,12 @@ def track(model, root):
             ["git", "rev-parse", "HEAD"], text=True
         ).strip()
         api.set_tag(rid, "git_commit", git_commit)
-        dvc_pointer = Path("data/training.jsonl.dvc")
-        if dvc_pointer.exists():
-            api.set_tag(rid, "dvc_identity", dvc_pointer.read_text())
+        if "consumed_dataset" in report:
+            api.set_tag(
+                rid,
+                "consumed_dataset",
+                json.dumps(report["consumed_dataset"], sort_keys=True),
+            )
         api.log_param(rid, "feature_schema", json.dumps(payload["schema"]))
         api.log_param(rid, "model_parameters", str(payload["models"][name]))
         api.log_param(rid, "seed", payload["seed"])
@@ -110,21 +117,29 @@ def execute_notebooks():
         print(f"{path.name}: PASS")
 
 
-def promote(root, identity, model_directory):
+def promote(root, identity, model_directory, dataset=None):
     """Explicit local approval action: validation F1 selects qualified candidate."""
     import numpy as np
 
     from .evaluation import metrics
-    from .ml import build_dataset, matrix, probabilities
+    from .ml import build_dataset, matrix, probabilities, read_dataset
 
     model_directory = Path(model_directory)
     payload = load_artifact(model_directory, trusted=True)
     report = json.loads((model_directory / "metadata.json").read_text())
+    if "consumed_dataset" in report and dataset is None:
+        raise ValueError(
+            "promotion requires explicit validation rows for consumed datasets"
+        )
     config = report["configuration"]
     rows = [
         r
-        for r in build_dataset(
-            payload["seed"], config["runs_per_scenario"], config["points"]
+        for r in (
+            read_dataset(dataset, report["consumed_dataset"]["sha256"])
+            if dataset is not None
+            else build_dataset(
+                payload["seed"], config["runs_per_scenario"], config["points"]
+            )
         )
         if r["split"] == "validation"
     ]
