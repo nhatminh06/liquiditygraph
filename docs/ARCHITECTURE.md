@@ -557,3 +557,60 @@ No runtime security gate passed. Therefore no local[2] execution, Delta write/re
 Final resources: project scanner cache 3.4 GiB (below5), temporary directory zero after scans (observed 252 MiB during remote analysis; peak not sampled), non-scanner project files ~707 MiB, project total ~4.1 GiB plus existing external dependency cache ~614 MiB. Reused/protected Docker images and research resources remained unchanged. Workspace free disk remained79 GiB; no additional JVM runtime installation. General and Java DB limits were respected at observed checkpoints; the Make preflight is not a filesystem quota.
 
 Regression evidence: 63 tests passed, 87.98% coverage. All four notebooks executed from fresh kernels in 6.832/1.983/5.449/4.935 seconds (total19.217 seconds), peak sampled process-tree RSS437563392 bytes. M1.5 image security and M2.0 storage runtime blockers remain preserved. Next decision must establish a supported security-qualified Spark/Delta distribution; do not execute either rejected image or continue to Trino deployment.
+
+
+## M2.2 analytical query qualification (2026-12-23)
+
+Decision: **M2_2_PARTIAL**. Implement Gold as parameterized query contracts in `liquiditygraph/analytics.py`, without a new service, client dependency or deployment configuration. The four contracts (`flows`, `counterparties`, `concentration`, `stress`) consume the existing reconciled Silver columns. Return SQL plus bound timestamp parameters; restrict identifiers to one to three lowercase SQL identifiers and reject unknown query/dialect names. Trino timestamps explicitly normalize to UTC; the independent SQLite fixture uses UTC timestamps. The interval is `(start, prediction_time]`, matching the existing rolling feature boundary. Exact duplicate rows collapse; upstream Silver validation must reject conflicting event IDs before these queries. Only institutions with activity appear; an empty interval produces no rows.
+
+Settled incoming/outgoing and net values remain integer cents, subject to SQL BIGINT aggregate capacity. Rejected attempts contribute counts/rates, never settled cash movements. Counterparty summaries represent synthetic payment activity, not authentic credit exposures. Concentration reports outgoing-payment largest share and HHI; ratios use floating arithmetic, with NULL for zero settled volume. Stress reports observed net outflow and rejection pressure, not the future stress label or a regulatory liquidity measure. No separate feature engine is introduced.
+
+### Candidate and connector boundary
+
+One candidate evaluated within the bounded investigation: official `trinodb/trino:484`, index digest `sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1`, Linux amd64 manifest `sha256:53ae4217c7cf8447d620ac5d84c3d1f5b1f60677d1fd369ee5b6572fb08bceae`. Manifest architecture inspected without starting the image. [Deployment documentation](https://trino.io/docs/current/installation/deployment.html) for the consulted 484 release requires 64-bit Java 25, minimum 25.0.1; host Java 21 is unsuitable. Exact bundled JVM patch remains unexecuted/unqualified. Do not use a mutable tag for future qualification.
+
+The [Delta connector](https://trino.io/docs/current/connector/delta-lake.html) reads Delta transaction logs natively and requires Hive Metastore or AWS Glue metadata. A future bounded catalog needs `connector.name=delta_lake`, a reachable `hive.metastore.uri` for HMS, and a supported filesystem; S3 uses `fs.s3.enabled=true` with explicit endpoint/credentials/path-style settings where required. Upstream tests AWS S3 and MinIO; this does not qualify our blocked MinIO distribution. No substitute object store or hand-written Delta log was used.
+
+Version-specific Context7 evidence for 484 lists reader/writer support for column mapping, deletion vectors, timestamp-without-timezone and vacuum protocol; reader support for type widening, V2 checkpoints and Iceberg compatibility V1/V2; writer-side handling of append-only, invariants/check constraints and change data feed. This is not universal protocol compatibility. Start future qualification with a genuine minimal reader-version-1 table, inspect actual protocol versions/table features and `$properties`, then test each required feature explicitly. No exhaustive numeric reader/writer compatibility assertion is established here. Spark 3.5.5 and 4.0.5 remain rejected (154 HIGH/5 CRITICAL and 1012 HIGH/61 CRITICAL respectively); no qualified Delta writer/catalog exists locally.
+
+### Security evidence
+
+Trivy 0.77.0 remotely scanned the immutable amd64 image using `.build/trivy` and `TMPDIR=$PWD/.build/scanner-tmp`, Java scanning enabled, no vulnerability suppression. General DB version 2 updated 2026-12-23T19:14:37Z (next update December 24); Java DB version 1 updated 2026-12-22T00:59:44Z (next update December 25). Scan completed without extraction/download errors: **25 HIGH, 0 CRITICAL**, comprising 8 JAR and 17 Go launcher findings. OS identity is `none` with no OS-package results: OS coverage is unestablished, not a clean OS assertion. Candidate is rejected regardless; no runtime was started. A second candidate was not necessary to establish this blocker and was not investigated.
+
+Ignored local evidence: `.build/m22-trino484-scan.json` SHA-256 `78377cfe2a2add025aa0b7400e750a0b565dee89dcb3f57497157b284a18578e`; CycloneDX `.build/m22-trino484-sbom.json` SHA-256 `795ccabead2997524878100875fd148fedbf12fb01e3448747b18f243375a694`. Reproduce using `TMPDIR=$PWD/.build/scanner-tmp trivy image --image-src remote --cache-dir .build/trivy --scanners vuln --severity HIGH,CRITICAL --format json --output .build/m22-trino484-scan.json trinodb/trino@sha256:53ae4217c7cf8447d620ac5d84c3d1f5b1f60677d1fd369ee5b6572fb08bceae`; generate CycloneDX with the same immutable input and `--format cyclonedx`. Refresh expired databases before any future gate; successful scanner exit alone does not pass the severity gate.
+
+| HIGH finding | Package | Installed | Reported fix |
+| --- | --- | --- | --- |
+| CVE-2026-89407 | com.fasterxml.jackson.core:jackson-core | 2.22.2 | 2.18.11, 2.21.7, 2.22.3 |
+| CVE-2026-89425 | com.fasterxml.jackson.core:jackson-core | 2.22.2 | 2.21.7, 2.22.3, 2.18.11 |
+| CVE-2026-91776 | com.fasterxml.jackson.core:jackson-databind | 2.22.2 | 2.18.11, 2.21.7, 2.22.3 |
+| CVE-2026-91777 | com.fasterxml.jackson.core:jackson-databind | 2.22.2 | 2.21.7, 2.18.11, 2.22.3 |
+| CVE-2026-102554 | com.google.guava:guava | 33.4.8-jre | 33.7.2-android |
+| CVE-2026-102554 | com.google.guava:guava | 33.7.1-jre | 33.7.2-android |
+| CVE-2026-102554 | com.google.guava:guava | 33.7.1-jre | 33.7.2-android |
+| CVE-2026-2332 | org.eclipse.jetty:jetty-http | 11.0.26 | 12.1.7, 12.0.33, 11.0.29, 10.0.28, 9.4.60 |
+| CVE-2026-56851 | golang.org/x/text | v0.40.0 | 0.41.0 |
+| CVE-2026-111943 | stdlib | v1.26.5 | 1.26.10, 1.27.3 |
+| CVE-2026-33818 | stdlib | v1.26.5 | 1.25.13, 1.26.6, 1.27.0-rc.3 |
+| CVE-2026-39821 | stdlib | v1.26.5 | 1.25.13, 1.26.6, 1.27.0-rc.3 |
+| CVE-2026-46600 | stdlib | v1.26.5 | 1.26.6, 1.27.0-rc.3 |
+| CVE-2026-56853 | stdlib | v1.26.5 | 1.25.13, 1.26.6, 1.27.0-rc.3 |
+| CVE-2026-56858 | stdlib | v1.26.5 | 1.25.13, 1.26.6, 1.27.0-rc.3 |
+| CVE-2026-56859 | stdlib | v1.26.5 | 1.25.13, 1.26.6, 1.27.0-rc.3 |
+| CVE-2026-56860 | stdlib | v1.26.5 | 1.25.13, 1.26.6, 1.27.0-rc.3 |
+| CVE-2026-56862 | stdlib | v1.26.5 | 1.25.13, 1.26.6, 1.27.0-rc.3 |
+| CVE-2026-78667 | stdlib | v1.26.5 | 1.26.9, 1.27.2 |
+| CVE-2026-78669 | stdlib | v1.26.5 | 1.26.9, 1.27.2 |
+| CVE-2026-97031 | stdlib | v1.26.5 | 1.26.9, 1.27.2 |
+| CVE-2026-97044 | stdlib | v1.26.5 | 1.26.12, 1.27.5 |
+| CVE-2026-97048 | stdlib | v1.26.5 | 1.26.12, 1.27.5 |
+| CVE-2026-97049 | stdlib | v1.26.5 | 1.26.12, 1.27.5 |
+| CVE-2026-97053 | stdlib | v1.26.5 | 1.26.12, 1.27.5 |
+
+### Verification and remaining runtime gate
+
+Independent SQLite execution on hand-calculated fixtures verifies cash-flow conservation, rejected treatment, counterparties, concentration, stress ratios, exact duplicates, empty intervals, boundaries, identifiers and integer amounts above 2^53. Existing Python rolling-reference results agree on incoming/outgoing/net flow. SQLite results do not establish Trino parsing, execution or Delta interoperability.
+
+`make check`: 68 tests pass, 88.16% coverage (81% gate), Ruff lint/format pass. Four fresh-kernel notebooks pass in 6.355/2.093/5.425/4.861 seconds, total 18.739 seconds; sampled process-tree peak 437485568 bytes. No notebook modifications. Future runtime gate: qualify complete image/OS/JVM security first; bounded single Trino instance (2 GB target subject to supported runtime minimum), genuine Delta fixture via a qualified writer, catalog registration, all four queries versus reference, point-in-time/duplicate/invalid-table failures, restart persistence, and measured startup/query latency/process-tree RAM/storage growth. Only then claim Trino SQL and Trino–Delta interoperability separately from MinIO and full Spark pipeline qualification.
+
+Observed resources: scanner cache 3.4 GiB, scanner temporary directory zero after completion, remaining project files 708 MiB (~4.1 GiB total), workspace free 79 GiB; `/tmp` free 1.4 GiB on separate 7.7 GiB tmpfs. No installed dependencies, new Docker images/containers, JVM execution or external resources. Scan/SBOM together ~1.8 MB. No runtime startup/latency/throughput measurement is available. Maintain scanner 5 GiB target, project 40 GB ceiling, 8 GB aggregate containers, <100 MB fixtures, 30 GB preferred reserve and 25 GB stop threshold. M1.5 and M2.0 blockers persist; independent M3 contract work may be proposed, but integrated infrastructure is not ready and no Kafka deployment is authorized here.
