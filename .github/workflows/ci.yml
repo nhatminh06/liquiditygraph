@@ -5,7 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       approved_model_version:
-        description: Reserved release identity; publication requires separate authorization
+        description: Explicit approved immutable release model version
+        required: false
+      approved_model_name:
+        description: Approved registered model name
         required: false
 permissions:
   contents: read
@@ -37,9 +40,15 @@ jobs:
           uv run python -m liquiditygraph.bundle --registry artifacts/notebook-lifecycle/registry --name liquiditygraph-logistic --version 1 --output .build/model
       - name: Build isolated qualification image (never published)
         run: docker build --build-arg REVISION="$GITHUB_SHA" -t liquiditygraph-inference:ci .
+      - name: Provision verified Trivy
+        run: |
+          curl --fail --location --silent --show-error -o /tmp/trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  /tmp/trivy.tar.gz' | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/trivy-bin"
+          tar -xzf /tmp/trivy.tar.gz -C "$RUNNER_TEMP/trivy-bin" trivy
+          echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
       - name: Security gate
         run: |
-          command -v trivy || { echo 'Trivy must be provisioned and verified before security qualification'; exit 1; }
           trivy image --format cyclonedx --output /tmp/liquiditygraph-sbom.json liquiditygraph-inference:ci
           trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 liquiditygraph-inference:ci
       - name: Hardened smoke test
@@ -47,4 +56,42 @@ jobs:
           docker run -d --name liquiditygraph-ci --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 1 --pids-limit 64 --tmpfs /tmp:rw,noexec,nosuid,size=32m -p 127.0.0.1:18085:8000 liquiditygraph-inference:ci
           trap 'docker stop liquiditygraph-ci; docker rm liquiditygraph-ci' EXIT
           for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:18085/readyz && break; sleep 1; done
-          curl -fsS http://127.0.0.1:18085/v1/model
+          uv run python -m scripts.container_smoke
+
+  approved-release-image:
+    if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != ''
+    needs: qualify
+    environment: approved-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      APPROVED_MODEL_NAME: ${{ inputs.approved_model_name }}
+      APPROVED_MODEL_VERSION: ${{ inputs.approved_model_version }}
+      TRUSTED_REGISTRY: ${{ secrets.APPROVED_MLFLOW_REGISTRY }}
+      MLFLOW_TRACKING_TOKEN: ${{ secrets.APPROVED_MLFLOW_TOKEN }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9
+        with:
+          version: '0.13.0'
+      - name: Reject missing release authorization configuration
+        run: |
+          test -n "$TRUSTED_REGISTRY" && test -n "$MLFLOW_TRACKING_TOKEN"
+          test -n "$APPROVED_MODEL_NAME" && test -n "$APPROVED_MODEL_VERSION"
+          case "$APPROVED_MODEL_VERSION" in *[!0-9]*) exit 1;; esac
+      - run: uv sync --locked
+      - name: Stage approved version (never CI qualification alias)
+        run: |
+          mkdir -p .build
+          uv export --only-group inference --format requirements-txt --output-file .build/requirements.txt
+          uv run python -m liquiditygraph.bundle --registry "$TRUSTED_REGISTRY" --name "$APPROVED_MODEL_NAME" --version "$APPROVED_MODEL_VERSION" --output .build/model
+      - name: Release build remains local; no publication
+        run: |
+          docker build --build-arg REVISION="$GITHUB_SHA" -t liquiditygraph-inference:approved .
+          curl --fail --location --silent --show-error -o /tmp/trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  /tmp/trivy.tar.gz' | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/trivy-bin"
+          tar -xzf /tmp/trivy.tar.gz -C "$RUNNER_TEMP/trivy-bin" trivy
+          "$RUNNER_TEMP/trivy-bin/trivy" image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 liquiditygraph-inference:approved
+          echo 'Image publication is a separately authorized operation'

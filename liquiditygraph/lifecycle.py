@@ -11,7 +11,7 @@ from .ml import load_artifact
 
 
 def client(root):
-    if str(root).startswith("http://127.0.0.1:"):
+    if str(root).startswith(("http://127.0.0.1:", "https://")):
         return MlflowClient(tracking_uri=str(root))
     root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -30,7 +30,7 @@ def track(model, root):
         else api.create_experiment(
             "liquiditygraph",
             artifact_location=None
-            if str(root).startswith("http://")
+            if str(root).startswith(("http://", "https://"))
             else (Path(root).resolve() / "artifacts").as_uri(),
         )
     )

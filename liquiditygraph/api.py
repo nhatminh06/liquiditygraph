@@ -364,6 +364,19 @@ def create_app(
 
 
 def app_factory():
+    if os.environ.get("LG_REGISTRY") == "bundle":
+        identity = json.loads(
+            (
+                Path(os.environ.get("LG_DOWNLOAD", "artifacts/serving-download"))
+                / "bundle.json"
+            ).read_text()
+        )
+        return create_app(
+            "bundle",
+            identity["model"],
+            identity["version"],
+            Path(os.environ.get("LG_DOWNLOAD", "artifacts/serving-download")),
+        )
     return create_app(
         os.environ["LG_REGISTRY"],
         os.environ["LG_MODEL"],

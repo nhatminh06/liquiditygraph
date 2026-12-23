@@ -338,3 +338,91 @@ HIGH CVE-2026-97689 urllib3 2.7.0 fix=2.8.0
 ```
 
 CI uses least-privilege contents:read, immutable upstream checkout/setup-uv commits, test-before-build ordering, notebook/lifecycle qualification, explicit model-bundle staging, image scan gate and hardened smoke test. YAML parsed locally; hosted CI was not triggered. Installed Trivy is required and absent-scanner fails closed; scanner provisioning on hosted runners is not yet implemented. The qualification model is not a release approval. Explicit approved-release input is reserved only; authenticated immutable release retrieval, automatic-version avoidance and full container inference CI remain pending. Never publish on this workflow. Future delivery contract remains verified immutable image digest plus model/dataset/scan identity -> separately authorized registry publication -> manually approved GitOps digest change -> Argo CD reconciliation. CI performs no direct Kubernetes deployment.
+
+
+### M1.5-R1 bounded remediation (PARTIAL)
+
+Storage preflight: 80 GiB free workspace, 1.5 GiB free /tmp; existing project-owned scanner DB reused (Trivy 0.77.0, database UpdatedAt 2026-12-23T19:14:37.767191551Z, NextUpdate 2026-12-24T19:14:37.767191151Z). Baseline image and all CogniFlow/research resources preserved. No Docker pruning or shared cache deletion. Baseline HIGH/CRITICAL findings originate in Debian base libraries/utilities and bundled pip dependency metadata; importlib inspection found only pip installed, not top-level msgpack/setuptools/urllib3. Raw SBOM-attributed findings are retained; none were suppressed as false positives. Application inference lock has no direct dependency path to those pip-vendored packages. Removing unused pip from the final image eliminates the Python findings in the alternative scan.
+
+Both CRITICAL advisories investigated using authoritative vendor evidence: https://security-tracker.debian.org/tracker/CVE-2025-7458 identifies SQLite Bookworm vulnerable and Trixie fixed; https://security-tracker.debian.org/tracker/CVE-2023-45853 notes the Bookworm minizip build nuance and Trixie fixed. Scanner and vendor notes are preserved without granting an exception.
+
+Existing Bookworm base tag still resolves to the prior digest; multiple unfixed OS findings prevent a simple package update from establishing zero HIGH/CRITICAL. One alternative candidate only was built: Python 3.14.10 slim Trixie amd64 sha256:080b4f1282edb604b21e61dfca35d1d215ed6cd1c17de27ccfc34e6fadc4ee49, supported apt security updates and removal of unused pip. No source-built OS/Python or additional candidate loops. Candidate image sha256:7896f218d73163ae8fff7bce28cdb7960f99c6b3f89f4301cc753ec3bf00f9a3, 603394527 bytes. Result: 53 HIGH, zero CRITICAL, all OS packages, no listed fixes. This is not security-qualified. The Dockerfile describes this blocked candidate, not an approved release. Apt update resolution is captured in image identity/SBOM but not reproducible against a frozen Debian snapshot.
+
+| Candidate | Size bytes | HIGH | CRITICAL | Decision |
+|---|---:|---:|---:|---|
+| M1.5 Bookworm baseline | 568130916 | 42 | 2 | Preserve; blocked |
+| R1 Trixie updated, no pip | 603394527 | 53 | 0 | Blocked; stop candidates |
+
+Docker image storage grew about 0.61 GB and build-cache storage about 0.91 GB, exceeding the 1 GB incremental target. Heavy operations stopped, with 79 GiB workspace free. No security-qualified candidate exists, so hardened runtime/resource/corruption acceptance was not claimed or repeated for this replacement. Final source changes for bundle identity configuration and HTTPS registry handling occurred after this candidate build; a rebuilt/scanned image is still required. Build duration and complete startup/peak-memory/CPU workload measurements remain unqualified.
+
+Candidate CycloneDX SBOM SHA-256: 3e18696494d87f4325e780f217ede6c91fe8c4020d58fd90c5fc5d100074eebf. Scan/SBOM/cache remain ignored under .build. Root-cause attribution below groups every original finding by installed package/version, fixed version and dependency origin; vendor links use Debian source tracking or the scanner's primary advisory. No finding has been ignored.
+
+| Origin/package/version | CVE/advisory | Fixed version | Advisory |
+|---|---|---|---|
+| os-pkgs: bsdutils 1:2.38.1-5+deb12u3 | CVE-2026-53613 | 2.38.1-5+deb12u4 | https://avd.aquasec.com/nvd/cve-2026-53613 |
+| os-pkgs: dpkg 1.21.23 | CVE-2026-91094 | not listed | https://avd.aquasec.com/nvd/cve-2026-91094 |
+| os-pkgs: gzip 1.12-1 | CVE-2026-41992 | not listed | https://avd.aquasec.com/nvd/cve-2026-41992 |
+| os-pkgs: libacl1 2.3.1-3 | CVE-2026-54369 | not listed | https://avd.aquasec.com/nvd/cve-2026-54369 |
+| os-pkgs: libblkid1 2.38.1-5+deb12u3 | CVE-2026-53613 | 2.38.1-5+deb12u4 | https://avd.aquasec.com/nvd/cve-2026-53613 |
+| os-pkgs: libc-bin 2.36-9+deb12u14 | CVE-2026-136270 | 2.36-9+deb12u15 | https://avd.aquasec.com/nvd/cve-2026-136270 |
+| os-pkgs: libc-bin 2.36-9+deb12u14 | CVE-2026-146838 | not listed | https://avd.aquasec.com/nvd/cve-2026-146838 |
+| os-pkgs: libc6 2.36-9+deb12u14 | CVE-2026-136270 | 2.36-9+deb12u15 | https://avd.aquasec.com/nvd/cve-2026-136270 |
+| os-pkgs: libc6 2.36-9+deb12u14 | CVE-2026-146838 | not listed | https://avd.aquasec.com/nvd/cve-2026-146838 |
+| os-pkgs: libmount1 2.38.1-5+deb12u3 | CVE-2026-53613 | 2.38.1-5+deb12u4 | https://avd.aquasec.com/nvd/cve-2026-53613 |
+| os-pkgs: libncursesw6 6.4-4 | CVE-2025-69720 | not listed | https://avd.aquasec.com/nvd/cve-2025-69720 |
+| os-pkgs: libpam-modules 1.5.2-6+deb12u2 | CVE-2025-6020 | 1.5.2-6+deb12u3 | https://avd.aquasec.com/nvd/cve-2025-6020 |
+| os-pkgs: libpam-modules-bin 1.5.2-6+deb12u2 | CVE-2025-6020 | 1.5.2-6+deb12u3 | https://avd.aquasec.com/nvd/cve-2025-6020 |
+| os-pkgs: libpam-runtime 1.5.2-6+deb12u2 | CVE-2025-6020 | 1.5.2-6+deb12u3 | https://avd.aquasec.com/nvd/cve-2025-6020 |
+| os-pkgs: libpam0g 1.5.2-6+deb12u2 | CVE-2025-6020 | 1.5.2-6+deb12u3 | https://avd.aquasec.com/nvd/cve-2025-6020 |
+| os-pkgs: libsmartcols1 2.38.1-5+deb12u3 | CVE-2026-53613 | 2.38.1-5+deb12u4 | https://avd.aquasec.com/nvd/cve-2026-53613 |
+| os-pkgs: libsqlite3-0 3.40.1-2+deb12u2 | CVE-2025-7458 | not listed | https://avd.aquasec.com/nvd/cve-2025-7458 |
+| os-pkgs: libsqlite3-0 3.40.1-2+deb12u2 | CVE-2026-11822 | not listed | https://avd.aquasec.com/nvd/cve-2026-11822 |
+| os-pkgs: libsqlite3-0 3.40.1-2+deb12u2 | CVE-2026-11824 | not listed | https://avd.aquasec.com/nvd/cve-2026-11824 |
+| os-pkgs: libsqlite3-0 3.40.1-2+deb12u2 | CVE-2026-119373 | not listed | https://avd.aquasec.com/nvd/cve-2026-119373 |
+| os-pkgs: libsqlite3-0 3.40.1-2+deb12u2 | CVE-2026-119379 | not listed | https://avd.aquasec.com/nvd/cve-2026-119379 |
+| os-pkgs: libsqlite3-0 3.40.1-2+deb12u2 | CVE-2026-119586 | not listed | https://avd.aquasec.com/nvd/cve-2026-119586 |
+| os-pkgs: libsqlite3-0 3.40.1-2+deb12u2 | CVE-2026-154739 | not listed | https://avd.aquasec.com/nvd/cve-2026-154739 |
+| os-pkgs: libsqlite3-0 3.40.1-2+deb12u2 | CVE-2026-154740 | not listed | https://avd.aquasec.com/nvd/cve-2026-154740 |
+| os-pkgs: libsystemd0 252.39-1~deb12u2 | CVE-2026-16742 | not listed | https://avd.aquasec.com/nvd/cve-2026-16742 |
+| os-pkgs: libtinfo6 6.4-4 | CVE-2025-69720 | not listed | https://avd.aquasec.com/nvd/cve-2025-69720 |
+| os-pkgs: libudev1 252.39-1~deb12u2 | CVE-2026-16742 | not listed | https://avd.aquasec.com/nvd/cve-2026-16742 |
+| os-pkgs: libuuid1 2.38.1-5+deb12u3 | CVE-2026-53613 | 2.38.1-5+deb12u4 | https://avd.aquasec.com/nvd/cve-2026-53613 |
+| os-pkgs: libzstd1 1.5.4+dfsg2-5 | CVE-2026-124851 | 1.5.4+dfsg2-5+deb12u1 | https://avd.aquasec.com/nvd/cve-2026-124851 |
+| os-pkgs: login 1:4.13+dfsg1-1+deb12u2 | CVE-2026-150246 | 1:4.13.1+dfsg1-0+deb12u1 | https://avd.aquasec.com/nvd/cve-2026-150246 |
+| os-pkgs: mount 2.38.1-5+deb12u3 | CVE-2026-53613 | 2.38.1-5+deb12u4 | https://avd.aquasec.com/nvd/cve-2026-53613 |
+| os-pkgs: ncurses-base 6.4-4 | CVE-2025-69720 | not listed | https://avd.aquasec.com/nvd/cve-2025-69720 |
+| os-pkgs: ncurses-bin 6.4-4 | CVE-2025-69720 | not listed | https://avd.aquasec.com/nvd/cve-2025-69720 |
+| os-pkgs: passwd 1:4.13+dfsg1-1+deb12u2 | CVE-2026-150246 | 1:4.13.1+dfsg1-0+deb12u1 | https://avd.aquasec.com/nvd/cve-2026-150246 |
+| os-pkgs: perl-base 5.36.0-7+deb12u4 | CVE-2026-9538 | not listed | https://avd.aquasec.com/nvd/cve-2026-9538 |
+| os-pkgs: util-linux 2.38.1-5+deb12u3 | CVE-2026-53613 | 2.38.1-5+deb12u4 | https://avd.aquasec.com/nvd/cve-2026-53613 |
+| os-pkgs: util-linux-extra 2.38.1-5+deb12u3 | CVE-2026-53613 | 2.38.1-5+deb12u4 | https://avd.aquasec.com/nvd/cve-2026-53613 |
+| os-pkgs: zlib1g 1:1.2.13.dfsg-1 | CVE-2023-45853 | not listed | https://avd.aquasec.com/nvd/cve-2023-45853 |
+| os-pkgs: zlib1g 1:1.2.13.dfsg-1 | CVE-2026-85091 | 1:1.2.13.dfsg-1+deb12u1 | https://avd.aquasec.com/nvd/cve-2026-85091 |
+| lang-pkgs: msgpack 1.1.2 | CVE-2026-114613 | 1.2.3 | https://avd.aquasec.com/nvd/cve-2026-114613 |
+| lang-pkgs: msgpack 1.1.2 | GHSA-6v7p-g79w-8964 | 1.2.1 | https://github.com/advisories/GHSA-6v7p-g79w-8964 |
+| lang-pkgs: setuptools 70.3.0 | CVE-2025-47273 | 78.1.1 | https://avd.aquasec.com/nvd/cve-2025-47273 |
+| lang-pkgs: urllib3 2.7.0 | CVE-2026-97687 | 2.8.0 | https://avd.aquasec.com/nvd/cve-2026-97687 |
+| lang-pkgs: urllib3 2.7.0 | CVE-2026-97689 | 2.8.0 | https://avd.aquasec.com/nvd/cve-2026-97689 |
+
+Remaining candidate findings grouped by advisory and installed package/version (all HIGH; no fixed version listed):
+
+- CVE-2026-76642: bsdutils=1:2.41.5-0+deb13u1, libblkid1=2.41.5-0+deb13u1, liblastlog2-2=2.41.5-0+deb13u1, libmount1=2.41.5-0+deb13u1, libsmartcols1=2.41.5-0+deb13u1, libuuid1=2.41.5-0+deb13u1, login=1:4.16.0-2+really2.41.5-0+deb13u1, mount=2.41.5-0+deb13u1, util-linux=2.41.5-0+deb13u1; https://security-tracker.debian.org/tracker/CVE-2026-76642
+- CVE-2026-78408: bsdutils=1:2.41.5-0+deb13u1, libblkid1=2.41.5-0+deb13u1, liblastlog2-2=2.41.5-0+deb13u1, libmount1=2.41.5-0+deb13u1, libsmartcols1=2.41.5-0+deb13u1, libuuid1=2.41.5-0+deb13u1, login=1:4.16.0-2+really2.41.5-0+deb13u1, mount=2.41.5-0+deb13u1, util-linux=2.41.5-0+deb13u1; https://security-tracker.debian.org/tracker/CVE-2026-78408
+- CVE-2026-78409: bsdutils=1:2.41.5-0+deb13u1, libblkid1=2.41.5-0+deb13u1, liblastlog2-2=2.41.5-0+deb13u1, libmount1=2.41.5-0+deb13u1, libsmartcols1=2.41.5-0+deb13u1, libuuid1=2.41.5-0+deb13u1, login=1:4.16.0-2+really2.41.5-0+deb13u1, mount=2.41.5-0+deb13u1, util-linux=2.41.5-0+deb13u1; https://security-tracker.debian.org/tracker/CVE-2026-78409
+- CVE-2026-78410: bsdutils=1:2.41.5-0+deb13u1, libblkid1=2.41.5-0+deb13u1, liblastlog2-2=2.41.5-0+deb13u1, libmount1=2.41.5-0+deb13u1, libsmartcols1=2.41.5-0+deb13u1, libuuid1=2.41.5-0+deb13u1, login=1:4.16.0-2+really2.41.5-0+deb13u1, mount=2.41.5-0+deb13u1, util-linux=2.41.5-0+deb13u1; https://security-tracker.debian.org/tracker/CVE-2026-78410
+- CVE-2026-91094: dpkg=1.22.22; https://security-tracker.debian.org/tracker/CVE-2026-91094
+- CVE-2026-54369: libacl1=2.3.2-2+b1; https://security-tracker.debian.org/tracker/CVE-2026-54369
+- CVE-2026-146838: libc-bin=2.41-12+deb13u6, libc6=2.41-12+deb13u6; https://security-tracker.debian.org/tracker/CVE-2026-146838
+- CVE-2025-69720: libncursesw6=6.5+20250216-2, libtinfo6=6.5+20250216-2, ncurses-base=6.5+20250216-2, ncurses-bin=6.5+20250216-2; https://security-tracker.debian.org/tracker/CVE-2025-69720
+- CVE-2026-119373: libsqlite3-0=3.46.1-7+deb13u2; https://security-tracker.debian.org/tracker/CVE-2026-119373
+- CVE-2026-119374: libsqlite3-0=3.46.1-7+deb13u2; https://security-tracker.debian.org/tracker/CVE-2026-119374
+- CVE-2026-119379: libsqlite3-0=3.46.1-7+deb13u2; https://security-tracker.debian.org/tracker/CVE-2026-119379
+- CVE-2026-119586: libsqlite3-0=3.46.1-7+deb13u2; https://security-tracker.debian.org/tracker/CVE-2026-119586
+- CVE-2026-154739: libsqlite3-0=3.46.1-7+deb13u2; https://security-tracker.debian.org/tracker/CVE-2026-154739
+- CVE-2026-154740: libsqlite3-0=3.46.1-7+deb13u2; https://security-tracker.debian.org/tracker/CVE-2026-154740
+- CVE-2026-16742: libsystemd0=257.13-1~deb13u1, libudev1=257.13-1~deb13u1; https://security-tracker.debian.org/tracker/CVE-2026-16742
+- CVE-2026-9538: perl-base=5.40.1-6+deb13u1; https://security-tracker.debian.org/tracker/CVE-2026-9538
+
+CI provisioning now downloads official Trivy 0.77.0 Linux amd64 and verifies pinned SHA-256 c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 before extraction. The checksum was fetched from the upstream release checksums; archive provisioning was not executed locally again. Existing actions remain immutable SHA-pinned. A bounded reusable container HTTP smoke module checks version, single/batch parity, rejection and metrics. Manual approved-release job requires immutable model inputs, protected approved-release environment and trusted registry/token secrets, depends on qualification, retrieves verified metadata, builds and fails on HIGH/CRITICAL findings. No publishing/deployment step exists. Missing configuration fails closed; no credentials reach build args/layers. HTTPS MLflow roots are supported; container startup takes immutable identity from the verified bundle instead of hardcoded logistic version 1. Qualification aliases remain local experimental selection, not release approval.
+
+CI YAML parsed and guarded job dependencies checked; hosted workflow and release/scanner-provisioning end-to-end execution remain unverified. Independent make check passed 56 tests at 91.52% coverage. Four notebooks passed in 6.403/2.053/5.461/4.905 seconds, total 18.846 seconds, peak process-tree RSS 437092352 bytes. No container services remain from this remediation. Next owner decision: approve additional narrowly scoped remediation storage or wait for supported vendor fixes; no security exception is implied.
