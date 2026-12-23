@@ -26,7 +26,6 @@ from pydantic import BaseModel, ConfigDict, field_validator
 from starlette.concurrency import run_in_threadpool
 from threadpoolctl import threadpool_limits
 
-from .lifecycle import client, retrieve
 from .ml import SCHEMA, load_artifact, probabilities
 
 LOG = logging.getLogger("liquiditygraph.api")
@@ -155,18 +154,31 @@ def create_app(
                     or not str(version).isdigit()
                 ):
                     raise ValueError("explicit approved model required")
-                path = retrieve(registry, version, model_name, download)
-                payload = load_artifact(path, trusted=True)
-                metadata = json.loads((path / "metadata.json").read_text())
+                if registry == "bundle":
+                    from .bundle import load_bundle
+
+                    payload, metadata, identity = load_bundle(download)
+                    if identity["model"] != model_name or identity["version"] != str(
+                        version
+                    ):
+                        raise ValueError("approved bundle identity mismatch")
+                else:
+                    from .lifecycle import client, retrieve
+
+                    path = retrieve(registry, version, model_name, download)
+                    payload = load_artifact(path, trusted=True)
+                    metadata = json.loads((path / "metadata.json").read_text())
+                    api_client = client(registry)
+                    record = api_client.get_model_version(model_name, str(version))
+                    lineage = api_client.get_run(record.run_id).data.tags
+                    if json.loads(
+                        lineage.get("consumed_dataset", "null")
+                    ) != metadata.get("consumed_dataset") or lineage.get(
+                        "dataset_sha256"
+                    ) != metadata.get("dataset_sha256"):
+                        raise ValueError("registry dataset lineage mismatch")
                 name = model_name.removeprefix("liquiditygraph-")
                 threshold = payload["thresholds"][name]
-                api_client = client(registry)
-                record = api_client.get_model_version(model_name, str(version))
-                lineage = api_client.get_run(record.run_id).data.tags
-                if json.loads(lineage.get("consumed_dataset", "null")) != metadata.get(
-                    "consumed_dataset"
-                ) or lineage.get("dataset_sha256") != metadata.get("dataset_sha256"):
-                    raise ValueError("registry dataset lineage mismatch")
                 horizon = metadata["configuration"]["horizon_seconds"]
                 if (
                     type(horizon) is not int

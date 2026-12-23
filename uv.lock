@@ -1439,6 +1439,13 @@ dev = [
     { name = "pytest-cov" },
     { name = "ruff" },
 ]
+inference = [
+    { name = "fastapi" },
+    { name = "numpy" },
+    { name = "prometheus-client" },
+    { name = "scikit-learn" },
+    { name = "uvicorn" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1466,6 +1473,13 @@ dev = [
     { name = "pytest", specifier = ">=8,<10" },
     { name = "pytest-cov", specifier = ">=6,<8" },
     { name = "ruff", specifier = ">=0.14,<1" },
+]
+inference = [
+    { name = "fastapi", specifier = "==0.168.4" },
+    { name = "numpy", specifier = "==2.5.5" },
+    { name = "prometheus-client", specifier = "==0.27.0" },
+    { name = "scikit-learn", specifier = "==1.10.0" },
+    { name = "uvicorn", specifier = "==0.58.0" },
 ]
 
 [[package]]

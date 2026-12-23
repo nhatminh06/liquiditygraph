@@ -2,12 +2,49 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      approved_model_version:
+        description: Reserved release identity; publication requires separate authorization
+        required: false
+permissions:
+  contents: read
 jobs:
-  check:
+  qualify:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      DVC_SITE_CACHE_DIR: /tmp/liquiditygraph-ci-dvc
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: '0.13.0'
       - run: uv python install 3.14
       - run: uv sync --locked
       - run: make check
+      - name: Reproduce isolated qualification dataset
+        run: |
+          uv run python -m liquiditygraph dataset --seed 42 --output data/training.jsonl
+          uv run dvc add data/training.jsonl
+      - run: make notebooks
+      - name: Retrieve exact qualification model and export locked runtime
+        run: |
+          mkdir -p .build
+          uv export --only-group inference --format requirements-txt --output-file .build/requirements.txt
+          uv run python -m liquiditygraph.bundle --registry artifacts/notebook-lifecycle/registry --name liquiditygraph-logistic --version 1 --output .build/model
+      - name: Build isolated qualification image (never published)
+        run: docker build --build-arg REVISION="$GITHUB_SHA" -t liquiditygraph-inference:ci .
+      - name: Security gate
+        run: |
+          command -v trivy || { echo 'Trivy must be provisioned and verified before security qualification'; exit 1; }
+          trivy image --format cyclonedx --output /tmp/liquiditygraph-sbom.json liquiditygraph-inference:ci
+          trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 liquiditygraph-inference:ci
+      - name: Hardened smoke test
+        run: |
+          docker run -d --name liquiditygraph-ci --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 1 --pids-limit 64 --tmpfs /tmp:rw,noexec,nosuid,size=32m -p 127.0.0.1:18085:8000 liquiditygraph-inference:ci
+          trap 'docker stop liquiditygraph-ci; docker rm liquiditygraph-ci' EXIT
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:18085/readyz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:18085/v1/model

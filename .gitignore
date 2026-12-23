@@ -16,3 +16,5 @@ htmlcov/
 !/data/.gitignore
 /artifacts/
 /graphify-out/
+
+/.build/

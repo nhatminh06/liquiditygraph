@@ -168,7 +168,7 @@ def test_corrupt_startup(serving, tmp_path, monkeypatch):
         (path / "model.pkl").write_bytes(b"bad")
         return path
 
-    monkeypatch.setattr("liquiditygraph.api.retrieve", corrupt)
+    monkeypatch.setattr("liquiditygraph.lifecycle.retrieve", corrupt)
     with TestClient(
         create_app(root / "registry", "liquiditygraph-logistic", "1", tmp_path)
     ) as client:

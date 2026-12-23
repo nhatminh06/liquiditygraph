@@ -276,3 +276,65 @@ Final bounded trials used 64 requests per combination after three warmups, local
 | 64 | 16 | 284.2 | 18190.6 | 14.75/29.52/35.34 | 64.06% | 0.08 |
 
 Final HTTP qualification verified single and batch 16/64 probability parity within 1e-14, classifications at the recorded threshold and inference after MLflow shutdown. Aggregate peak client/server/MLflow process-tree RSS was 1106886656 bytes, below 2 GiB. All qualification processes were stopped. Fifty-five tests pass with 93.20% coverage. Four notebook regressions passed in 5.750/1.918/5.333/4.918 seconds, total 17.933 seconds and 441167872-byte process-tree peak, preserving two EDA and four modeling plots. Generated stores/logs remain outside Git.
+
+
+## M1.5 container candidate (PARTIAL; release blocked)
+
+Docker daemon 29.10.1 and Buildx 0.39.1 were available only through authorized escalation. Existing CogniFlow kind container and all unrelated resources were protected. Inference uses a uv inference dependency group exported with hashes from the same uv.lock; registry imports are lazy. The group excludes DVC, MLflow, notebooks, Matplotlib and test tools. scikit-learn retains its mandatory transitive dependencies; the package's training modules remain present but no training framework/tooling is installed. Scientific wheels were used without source builds.
+
+Base candidate is official Python 3.14.10 slim Bookworm Linux amd64, manifest digest sha256:59f6892d5620527923071f2ae8c374f90a9208728b70ff6e72e80d75ae2dc8ff. Bookworm 12.15 image built successfully but is not security-qualified. Final image liquiditygraph-inference:m1.5 identity sha256:740923a6b7bf0ce02ea12bb75638a3af8c2a9349ca0b5eaa6a242d1a51360046, size 568130916 bytes. Dependencies installed in 14.5 seconds; total wall build duration was not measured. Source revision label identifies M1.4 baseline; final commit rebuild remains pending security remediation.
+
+`python -m liquiditygraph.bundle --registry REGISTRY --name liquiditygraph-logistic --version VERSION --output .build/model` retrieves only an explicit immutable MLflow version, verifies registry artifact/metadata/schema and actual consumed dataset identity, then stages only three files. Credentials are never Docker build arguments. Bundle trust is rooted in the trusted registry/build process; checksums are not authentication. This candidate used logistic version 1, run 5a2c60a988fb45c5b93ab065784a9805 and model checksum 6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949. Dataset checksum remains 2d1c0cdd47206a35cdddd19ddcc7412cae55e92f8e63410e081b17525b2f3b88. Runtime starts with LG_REGISTRY=bundle and performs no registry retrieval; it needs neither training directory nor MLflow.
+
+Hardened qualification: UID/GID 10001, read-only root, capabilities ALL dropped, no-new-privileges, 1 GiB memory, one CPU, 64 PID cap, 32 MiB temporary /tmp, localhost port 18085. Health/readiness, model metadata, 16-row parity (1e-14 tolerance), invalid input rejection and Prometheus metrics passed. Graceful stop logs and restart startup succeeded. Idle memory measured 111.4 MiB; peak/CPU/startup-duration measurements remain incomplete. Thirty-two sequential single requests achieved 592.3 requests/s, P50/P95/P99 1.550/2.213/2.439 ms; this is short laptop evidence only. Only the milestone-owned container was stopped/removed.
+
+Trivy 0.77.0 generated a 262 KiB CycloneDX SBOM and completed vulnerability scanning. Result: 42 HIGH, 2 CRITICAL findings. No exceptions, suppressions, signing or zero-vulnerability claim. The first DB download exhausted /tmp; a project-owned scanner cache then succeeded and consumed 1.9 GiB. Together with image/build growth this reaches/exceeds the approximate 3 GiB incremental target; further heavy operations stopped. Next remediation must first select supported fixed base/packages within an explicitly reviewed storage plan. Exact scanner findings (package/version/fix) follow:
+
+```text
+HIGH CVE-2026-53613 bsdutils 1:2.38.1-5+deb12u3 fix=2.38.1-5+deb12u4
+HIGH CVE-2026-91094 dpkg 1.21.23 fix=none
+HIGH CVE-2026-41992 gzip 1.12-1 fix=none
+HIGH CVE-2026-54369 libacl1 2.3.1-3 fix=none
+HIGH CVE-2026-53613 libblkid1 2.38.1-5+deb12u3 fix=2.38.1-5+deb12u4
+HIGH CVE-2026-136270 libc-bin 2.36-9+deb12u14 fix=2.36-9+deb12u15
+HIGH CVE-2026-146838 libc-bin 2.36-9+deb12u14 fix=none
+HIGH CVE-2026-136270 libc6 2.36-9+deb12u14 fix=2.36-9+deb12u15
+HIGH CVE-2026-146838 libc6 2.36-9+deb12u14 fix=none
+HIGH CVE-2026-53613 libmount1 2.38.1-5+deb12u3 fix=2.38.1-5+deb12u4
+HIGH CVE-2025-69720 libncursesw6 6.4-4 fix=none
+HIGH CVE-2025-6020 libpam-modules 1.5.2-6+deb12u2 fix=1.5.2-6+deb12u3
+HIGH CVE-2025-6020 libpam-modules-bin 1.5.2-6+deb12u2 fix=1.5.2-6+deb12u3
+HIGH CVE-2025-6020 libpam-runtime 1.5.2-6+deb12u2 fix=1.5.2-6+deb12u3
+HIGH CVE-2025-6020 libpam0g 1.5.2-6+deb12u2 fix=1.5.2-6+deb12u3
+HIGH CVE-2026-53613 libsmartcols1 2.38.1-5+deb12u3 fix=2.38.1-5+deb12u4
+CRITICAL CVE-2025-7458 libsqlite3-0 3.40.1-2+deb12u2 fix=none
+HIGH CVE-2026-11822 libsqlite3-0 3.40.1-2+deb12u2 fix=none
+HIGH CVE-2026-11824 libsqlite3-0 3.40.1-2+deb12u2 fix=none
+HIGH CVE-2026-119373 libsqlite3-0 3.40.1-2+deb12u2 fix=none
+HIGH CVE-2026-119379 libsqlite3-0 3.40.1-2+deb12u2 fix=none
+HIGH CVE-2026-119586 libsqlite3-0 3.40.1-2+deb12u2 fix=none
+HIGH CVE-2026-154739 libsqlite3-0 3.40.1-2+deb12u2 fix=none
+HIGH CVE-2026-154740 libsqlite3-0 3.40.1-2+deb12u2 fix=none
+HIGH CVE-2026-16742 libsystemd0 252.39-1~deb12u2 fix=none
+HIGH CVE-2025-69720 libtinfo6 6.4-4 fix=none
+HIGH CVE-2026-16742 libudev1 252.39-1~deb12u2 fix=none
+HIGH CVE-2026-53613 libuuid1 2.38.1-5+deb12u3 fix=2.38.1-5+deb12u4
+HIGH CVE-2026-124851 libzstd1 1.5.4+dfsg2-5 fix=1.5.4+dfsg2-5+deb12u1
+HIGH CVE-2026-150246 login 1:4.13+dfsg1-1+deb12u2 fix=1:4.13.1+dfsg1-0+deb12u1
+HIGH CVE-2026-53613 mount 2.38.1-5+deb12u3 fix=2.38.1-5+deb12u4
+HIGH CVE-2025-69720 ncurses-base 6.4-4 fix=none
+HIGH CVE-2025-69720 ncurses-bin 6.4-4 fix=none
+HIGH CVE-2026-150246 passwd 1:4.13+dfsg1-1+deb12u2 fix=1:4.13.1+dfsg1-0+deb12u1
+HIGH CVE-2026-9538 perl-base 5.36.0-7+deb12u4 fix=none
+HIGH CVE-2026-53613 util-linux 2.38.1-5+deb12u3 fix=2.38.1-5+deb12u4
+HIGH CVE-2026-53613 util-linux-extra 2.38.1-5+deb12u3 fix=2.38.1-5+deb12u4
+CRITICAL CVE-2023-45853 zlib1g 1:1.2.13.dfsg-1 fix=none
+HIGH CVE-2026-85091 zlib1g 1:1.2.13.dfsg-1 fix=1:1.2.13.dfsg-1+deb12u1
+HIGH CVE-2026-114613 msgpack 1.1.2 fix=1.2.3
+HIGH GHSA-6v7p-g79w-8964 msgpack 1.1.2 fix=1.2.1
+HIGH CVE-2025-47273 setuptools 70.3.0 fix=78.1.1
+HIGH CVE-2026-97687 urllib3 2.7.0 fix=2.8.0
+HIGH CVE-2026-97689 urllib3 2.7.0 fix=2.8.0
+```
+
+CI uses least-privilege contents:read, immutable upstream checkout/setup-uv commits, test-before-build ordering, notebook/lifecycle qualification, explicit model-bundle staging, image scan gate and hardened smoke test. YAML parsed locally; hosted CI was not triggered. Installed Trivy is required and absent-scanner fails closed; scanner provisioning on hosted runners is not yet implemented. The qualification model is not a release approval. Explicit approved-release input is reserved only; authenticated immutable release retrieval, automatic-version avoidance and full container inference CI remain pending. Never publish on this workflow. Future delivery contract remains verified immutable image digest plus model/dataset/scan identity -> separately authorized registry publication -> manually approved GitOps digest change -> Argo CD reconciliation. CI performs no direct Kubernetes deployment.
