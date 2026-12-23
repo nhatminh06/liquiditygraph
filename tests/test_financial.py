@@ -219,3 +219,150 @@ def test_labels_and_source():
     assert parsed[0]["value"] is None and parsed[1]["value"] == "1.2"
     assert parsed[1]["available_at"] is None
     assert parsed[1]["provenance"] == "parser_fixture"
+
+
+def test_already_stressed_presence():
+    from datetime import timedelta
+
+    from liquiditygraph.features import training_rows
+
+    events = [
+        Transaction(
+            "event-000000000000",
+            1,
+            NOW,
+            "a",
+            "b",
+            90,
+            "USD",
+            "payment",
+            "settled",
+            "normal",
+        ),
+        Transaction(
+            "event-000000000001",
+            1,
+            NOW + timedelta(seconds=900),
+            "a",
+            "b",
+            90,
+            "USD",
+            "payment",
+            "rejected_insufficient_liquidity",
+            "normal",
+        ),
+    ]
+    rows = list(training_rows(events, {"a": 100, "b": 100}, [NOW]))
+    assert rows[0]["label"] == 1
+
+
+def test_availability_revision_join():
+    from liquiditygraph.sources import join_context
+
+    base = {
+        "source_id": "FRED:TEST",
+        "observation_date": "2026-01-01",
+        "value": "1",
+        "provenance": "parser_fixture",
+        "available_at": "2026-01-02T00:00:00+00:00",
+    }
+    revised = {**base, "available_at": "2026-02-01T00:00:00+00:00", "value": "2"}
+    row = {"prediction_timestamp": "2026-01-03T00:00:00+00:00"}
+    assert join_context(row, [base, revised], "FRED:TEST")["context"] == "1"
+    assert (
+        join_context(row, [{**base, "available_at": None}], "FRED:TEST")["context"]
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    "corruption",
+    ["duplicate", "unknown", "amount", "initial", "final", "count", "order"],
+)
+def test_replay_corruptions(tmp_path, corruption):
+    path = tmp_path / "events.jsonl"
+    export(Config(3, 20, 1, "normal", NOW, 10, 1000, 100), path)
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    mp = Path(str(path) + ".manifest.json")
+    manifest = json.loads(mp.read_text())
+    if corruption == "duplicate":
+        records[1]["event_id"] = records[0]["event_id"]
+    elif corruption == "unknown":
+        records[0]["sender"] = "unknown"
+    elif corruption == "amount":
+        records[0]["amount"] = -1
+    elif corruption == "initial":
+        manifest["config"]["initial_liquidity"] = 1
+    elif corruption == "final":
+        manifest["final_balances"]["institution-000"] += 1
+    elif corruption == "count":
+        manifest["events"] += 1
+    else:
+        records[1]["timestamp"] = "2025-01-01T00:00:00+00:00"
+    path.write_text("".join(json.dumps(record) + "\n" for record in records))
+    mp.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError):
+        validate_dataset(path)
+
+
+@pytest.mark.parametrize(
+    "seconds,amount,expected", [(899, 81, 1), (900, 81, 1), (901, 81, 0), (900, 80, 0)]
+)
+def test_label_boundary_oracle(seconds, amount, expected):
+    from datetime import timedelta
+
+    from liquiditygraph.features import training_rows
+
+    events = [
+        Transaction(
+            "e0",
+            1,
+            NOW + timedelta(seconds=seconds),
+            "a",
+            "b",
+            amount,
+            "USD",
+            "payment",
+            "settled",
+            "normal",
+        ),
+        Transaction(
+            "e1",
+            1,
+            NOW + timedelta(seconds=1000),
+            "b",
+            "a",
+            1,
+            "USD",
+            "payment",
+            "settled",
+            "normal",
+        ),
+    ]
+    assert next(training_rows(events, {"a": 100, "b": 100}, [NOW]))["label"] == expected
+
+
+def test_window_boundary_oracle():
+    from datetime import timedelta
+
+    from liquiditygraph.features import features
+
+    events = [
+        Transaction("e0", 1, NOW, "a", "b", 10, "USD", "payment", "settled", "normal"),
+        Transaction(
+            "e1",
+            1,
+            NOW + timedelta(seconds=60),
+            "a",
+            "b",
+            20,
+            "USD",
+            "payment",
+            "settled",
+            "normal",
+        ),
+    ]
+    row = features(iter(events), {"a": 100, "b": 100}, NOW + timedelta(seconds=60))[0]
+    assert row["available_liquidity"] == 70
+    assert row["60"]["outgoing"] == 20
+    assert row["300"]["outgoing"] == 30

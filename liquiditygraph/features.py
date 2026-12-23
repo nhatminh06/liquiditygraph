@@ -5,15 +5,24 @@ from math import sqrt
 
 def features(events, initial, prediction_time):
     """Use (prediction_time-window, prediction_time], including all equal-time events."""
-    history = [event for event in events if event.timestamp <= prediction_time]
+    from collections import deque
+    from datetime import timedelta
+
+    history = deque()
+    balances = dict(initial)
+    cutoff = prediction_time - timedelta(seconds=3600)
+    for event in events:
+        if event.timestamp > prediction_time:
+            break
+        if event.outcome == "settled":
+            balances[event.sender] -= event.amount
+            balances[event.receiver] += event.amount
+        history.append(event)
+        while history and history[0].timestamp <= cutoff:
+            history.popleft()
     rows = []
     for institution, opening in initial.items():
-        balance = opening
-        for event in history:
-            if event.outcome == "settled":
-                balance += event.amount * (
-                    (event.receiver == institution) - (event.sender == institution)
-                )
+        balance = balances[institution]
         row = {
             "institution_id": institution,
             "prediction_timestamp": prediction_time.isoformat(),
@@ -77,7 +86,7 @@ def training_rows(
         for row in features(events, initial, point):
             institution = row["institution_id"]
             balance = row["available_liquidity"]
-            stressed = False
+            stressed = balance < threshold * initial[institution]
             for event in events:
                 if point < event.timestamp <= end and event.outcome == "settled":
                     balance += event.amount * (

@@ -27,3 +27,30 @@ def parse_fred_csv(
             "value": None if value in {"", "."} else str(Decimal(value)),
             "provenance": provenance,
         }
+
+
+def join_context(row, observations, source_id):
+    """Select the newest observation/vintage available by prediction time."""
+    from datetime import datetime
+
+    if not source_id.startswith("FRED:"):
+        raise ValueError("institution observations require an explicit mapping")
+    point = datetime.fromisoformat(row["prediction_timestamp"])
+    eligible = [
+        item
+        for item in observations
+        if item["source_id"] == source_id
+        and item["available_at"] is not None
+        and datetime.fromisoformat(item["available_at"]) <= point
+        and date.fromisoformat(item["observation_date"]) <= point.date()
+    ]
+    latest = (
+        max(eligible, key=lambda item: (item["observation_date"], item["available_at"]))
+        if eligible
+        else None
+    )
+    return {
+        **row,
+        "context": latest["value"] if latest else None,
+        "context_provenance": latest,
+    }
