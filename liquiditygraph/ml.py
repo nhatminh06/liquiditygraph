@@ -259,6 +259,23 @@ def load_artifact(path, trusted=False):
         raise ValueError("pickle loading requires explicit trust in artifact origin")
     path = Path(path)
     metadata = json.loads((path / "metadata.json").read_text())
+    required = {
+        "schema",
+        "dataset_sha256",
+        "partitions",
+        "configuration",
+        "model_sha256",
+        "models",
+        "seed",
+    }
+    if not required <= metadata.keys() or metadata["schema"] != SCHEMA:
+        raise ValueError("missing or invalid model metadata")
+    if set(metadata["partitions"]) != {"train", "validation", "test"}:
+        raise ValueError("invalid partition identity")
+    if "consumed_dataset" in metadata and not all(
+        metadata["consumed_dataset"].get(k) for k in ("sha256", "dvc_identity")
+    ):
+        raise ValueError("missing consumed dataset identity")
     blob = (path / "model.pkl").read_bytes()
     if hashlib.sha256(blob).hexdigest() != metadata["model_sha256"]:
         raise ValueError("artifact checksum mismatch")

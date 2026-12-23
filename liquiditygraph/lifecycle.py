@@ -124,6 +124,8 @@ def promote(root, identity, model_directory, dataset=None):
     from .evaluation import metrics
     from .ml import build_dataset, matrix, probabilities, read_dataset
 
+    if set(identity.get("versions", {})) != {"logistic", "histogram"}:
+        raise ValueError("promotion requires two qualified model versions")
     model_directory = Path(model_directory)
     payload = load_artifact(model_directory, trusted=True)
     report = json.loads((model_directory / "metadata.json").read_text())
@@ -156,6 +158,13 @@ def promote(root, identity, model_directory, dataset=None):
     winner = max(scores, key=scores.get)
     api = client(root)
     for name, version in identity["versions"].items():
+        record = api.get_model_version(f"liquiditygraph-{name}", str(version))
+        if (
+            record.tags.get("status") != "candidate"
+            or record.tags.get("model_sha256") != report["model_sha256"]
+        ):
+            raise ValueError("unqualified promotion request")
+    for name, version in identity["versions"].items():
         alias = "champion" if name == winner else "challenger"
         api.set_registered_model_alias(f"liquiditygraph-{name}", alias, version)
         api.set_model_version_tag(
@@ -165,3 +174,79 @@ def promote(root, identity, model_directory, dataset=None):
             f"explicit local approval; validation F1={scores[name]}",
         )
     return {"champion": winner, "validation_f1": scores}
+
+
+def notebook_experiment(root):
+    """Create or verify the shared, trusted local notebook experiment manifest."""
+    import hashlib
+
+    import numpy as np
+
+    from .ml import SCHEMA, matrix, probabilities, read_dataset, run_experiment
+
+    root = Path(root).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    manifest_path = root / "experiment.json"
+    pointer = Path("data/training.jsonl.dvc").read_text()
+    expected = "2d1c0cdd47206a35cdddd19ddcc7412cae55e92f8e63410e081b17525b2f3b88"
+    dataset = root / "training.jsonl"
+    if not manifest_path.exists():
+        import os
+
+        subprocess.run(
+            [".venv/bin/dvc", "get", ".", "data/training.jsonl", "-o", str(dataset)],
+            check=True,
+            env={**os.environ, "DVC_SITE_CACHE_DIR": str(root / "dvc-site")},
+        )
+        run_experiment(
+            42,
+            root / "model",
+            dataset=dataset,
+            expected_sha256=expected,
+            dvc_identity=pointer,
+        )
+        identity = track(root / "model", root / "registry")
+        selection = promote(
+            root / "registry", identity, root / "model", dataset=dataset
+        )
+        manifest = {
+            **identity,
+            "selection": selection,
+            "dataset_sha256": expected,
+            "dvc_identity": pointer,
+        }
+        manifest_path.write_text(json.dumps(manifest, sort_keys=True))
+    manifest = json.loads(manifest_path.read_text())
+    if manifest["dataset_sha256"] != expected or manifest["dvc_identity"] != pointer:
+        raise ValueError("shared experiment dataset mismatch")
+    rows = read_dataset(dataset, expected)
+    report = json.loads((root / "model" / "metadata.json").read_text())
+    if report.get("consumed_dataset") != {"sha256": expected, "dvc_identity": pointer}:
+        raise ValueError("shared model lineage mismatch")
+    original = load_artifact(root / "model", trusted=True)
+    test = [r for r in rows if r["split"] == "test"]
+    x = matrix(test, SCHEMA)
+    api = client(root / "registry")
+    for name, version in manifest["versions"].items():
+        record = api.get_model_version("liquiditygraph-" + name, str(version))
+        run = api.get_run(record.run_id)
+        if run.info.experiment_id != manifest[
+            "experiment_id"
+        ] or expected not in run.data.tags.get("consumed_dataset", ""):
+            raise ValueError("registry lineage mismatch")
+        restored = retrieve(
+            root / "registry",
+            version,
+            "liquiditygraph-" + name,
+            root / ("retrieved-" + name),
+        )
+        loaded = load_artifact(restored, trusted=True)
+        reference = probabilities(original["models"][name], x)
+        if not np.array_equal(reference, probabilities(loaded["models"][name], x)):
+            raise ValueError("retrieved prediction mismatch")
+        if (
+            hashlib.sha256((restored / "model.pkl").read_bytes()).hexdigest()
+            != report["model_sha256"]
+        ):
+            raise ValueError("shared artifact mismatch")
+    return root, manifest, rows, report
