@@ -264,3 +264,34 @@ def test_dvc_serialization_migrates_without_original_orjson():
     record = {"amount": 9007199254740993, "nested": ["USD", {"a": 2}]}
     assert json_compat.loads(json_compat.dumps(record)) == record
     assert json_loads(json_dumps(record)) == record
+
+
+def test_tracking_retry_reuses_committed_run_and_version(tmp_path, monkeypatch):
+    from mlflow import MlflowClient
+
+    from liquiditygraph.lifecycle import client
+
+    model = tmp_path / "model"
+    run_experiment(42, model, runs_per_scenario=3, points=4)
+    original = MlflowClient.create_model_version
+    interrupted = []
+
+    def lost_ack(self, *args, **kwargs):
+        result = original(self, *args, **kwargs)
+        if not interrupted:
+            interrupted.append(result.version)
+            raise RuntimeError("lost model-version acknowledgement")
+        return result
+
+    monkeypatch.setattr(MlflowClient, "create_model_version", lost_ack)
+    with pytest.raises(RuntimeError):
+        track(model, tmp_path / "registry", idempotency_key="a" * 64)
+    first = track(model, tmp_path / "registry", idempotency_key="a" * 64)
+    second = track(model, tmp_path / "registry", idempotency_key="a" * 64)
+    assert first == second
+    api = client(tmp_path / "registry")
+    assert len(api.search_runs([first["experiment_id"]])) == 4
+    for name, version in first["versions"].items():
+        assert len(api.search_model_versions(f"name = 'liquiditygraph-{name}'")) == 1
+        assert api.get_registered_model("liquiditygraph-" + name).aliases == {}
+        assert str(version) == "1"

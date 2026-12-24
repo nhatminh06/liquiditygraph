@@ -1,6 +1,7 @@
 """Local SQLite registry and trusted exact-version artifact retrieval."""
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -18,7 +19,11 @@ def client(root):
     return MlflowClient(tracking_uri=f"sqlite:///{root / 'tracking.db'}")
 
 
-def track(model, root):
+def track(model, root, idempotency_key=None):
+    if idempotency_key is not None and not re.fullmatch(
+        r"[a-f0-9]{64}", idempotency_key
+    ):
+        raise ValueError("invalid workflow identity")
     model = Path(model).resolve()
     payload = load_artifact(model, trusted=True)
     report = json.loads((model / "metadata.json").read_text())
@@ -36,15 +41,25 @@ def track(model, root):
     )
     versions = {}
     for name, result in report["models"].items():
-        run = api.create_run(
-            eid,
-            tags={
-                "model_type": name,
-                "dataset_sha256": report["dataset_sha256"],
-                "artifact_sha256": report["model_sha256"],
-                "provenance": "synthetic",
-            },
-        )
+        tags = {
+            "model_type": name,
+            "dataset_sha256": report["dataset_sha256"],
+            "artifact_sha256": report["model_sha256"],
+            "provenance": "synthetic",
+        }
+        existing = []
+        if idempotency_key:
+            tags["workflow_key"] = idempotency_key
+            existing = api.search_runs(
+                [eid],
+                filter_string=f"tags.workflow_key = '{idempotency_key}' AND tags.model_type = '{name}'",
+                max_results=2,
+            )
+        if len(existing) > 1 or (
+            existing and any(existing[0].data.tags.get(k) != v for k, v in tags.items())
+        ):
+            raise ValueError("workflow registration conflict")
+        run = existing[0] if existing else api.create_run(eid, tags=tags)
         rid = run.info.run_id
         git_commit = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], text=True
@@ -75,11 +90,29 @@ def track(model, root):
             except MlflowException as exc:
                 if exc.error_code != "RESOURCE_ALREADY_EXISTS":
                     raise
-            version = api.create_model_version(
-                registered,
-                f"runs:/{rid}/model",
-                run_id=rid,
-                tags={"model_sha256": report["model_sha256"], "status": "candidate"},
+            found = (
+                api.search_model_versions(
+                    f"name = '{registered}' AND run_id = '{rid}'", max_results=2
+                )
+                if idempotency_key
+                else []
+            )
+            if len(found) > 1 or (
+                found and found[0].tags.get("model_sha256") != report["model_sha256"]
+            ):
+                raise ValueError("workflow model-version conflict")
+            version = (
+                found[0]
+                if found
+                else api.create_model_version(
+                    registered,
+                    f"runs:/{rid}/model",
+                    run_id=rid,
+                    tags={
+                        "model_sha256": report["model_sha256"],
+                        "status": "candidate",
+                    },
+                )
             )
             versions[name] = version.version
         api.set_terminated(rid)

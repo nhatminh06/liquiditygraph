@@ -28,3 +28,23 @@ scan-spark:
 	mkdir -p .build/trivy .build/scanner-tmp
 	@python3 -c 'from pathlib import Path; assert all(sum(p.stat().st_size for p in Path(d).rglob("*") if p.is_file()) <= 5 * 1024**3 for d in (".build/trivy", ".build/scanner-tmp")), "scanner storage exceeds 5 GiB budget"'
 	TMPDIR="$(CURDIR)/.build/scanner-tmp" trivy image --cache-dir .build/trivy --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --format json --output .build/spark-security.json "$(SPARK_IMAGE)"
+
+# Airflow stays separate from the Python 3.14 application environment.
+AIRFLOW_PYTHON ?= $(CURDIR)/.build/python-3.13.18/python/bin/python3.13
+.PHONY: setup-airflow scan-airflow test-airflow
+setup-airflow:
+	test -x "$(AIRFLOW_PYTHON)"
+	UV_PROJECT_ENVIRONMENT="$(CURDIR)/.build/airflow-venv" uv sync --project orchestration --locked --python "$(AIRFLOW_PYTHON)"
+
+scan-airflow:
+	@python3 -c 'import shutil; assert shutil.disk_usage(".").free >= 25 * 1024**3, "disk reserve below 25 GiB"'
+	mkdir -p .build/trivy .build/scanner-tmp
+	TMPDIR="$(CURDIR)/.build/scanner-tmp" trivy fs --cache-dir .build/trivy --scanners vuln --include-dev-deps --severity HIGH,CRITICAL --exit-code 1 --format json --output .build/m33-airflow-lock-scan.json orchestration/uv.lock
+	TMPDIR="$(CURDIR)/.build/scanner-tmp" trivy rootfs --cache-dir .build/trivy --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --format json --output .build/m33-airflow-installed-scan.json .build/airflow-venv
+	TMPDIR="$(CURDIR)/.build/scanner-tmp" trivy rootfs --cache-dir .build/trivy --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --format json --output .build/m33-python-sanitized-scan.json .build/python-3.13.18/python
+	TMPDIR="$(CURDIR)/.build/scanner-tmp" trivy rootfs --cache-dir .build/trivy --scanners vuln --format cyclonedx --output .build/m33-airflow-installed-sbom.json .build/airflow-venv
+	TMPDIR="$(CURDIR)/.build/scanner-tmp" trivy fs --cache-dir .build/trivy --include-dev-deps --format cyclonedx --output .build/m33-airflow-lock-sbom.json orchestration/uv.lock
+
+# Full coverage remains make check's gate; this target isolates real services.
+test-airflow: scan-airflow
+	LG_TEST_AIRFLOW=1 uv run --locked pytest tests/test_airflow_runtime.py --no-cov

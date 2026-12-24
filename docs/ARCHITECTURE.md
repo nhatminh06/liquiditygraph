@@ -796,3 +796,108 @@ Verification: full opt-in matrix **85 passed,88.23% Python coverage**, Ruff lint
 Reproduce with fresh exact-image scans/SBOM and dependency-lock scan using `.build/trivy` and `TMPDIR=$PWD/.build/scanner-tmp`; preserve manual Redis application identity review because Trivy inventories OS packages only. Run `LG_ONLINE_RUNTIME=1 LG_FLINK_RUNTIME=1 LG_KAFKA_RUNTIME=1 LG_REDIS_RUNTIME=1 make check`, then `make notebooks`. The online probe requires the approved verified `.build/model` bundle; the local CLI/API config format is in README. No image publication, push or merge.
 
 M3_0_PASS/M3_1_PASS remain within their prior scope. M1.5 and all M2 blockers remain; the meteorjson migration replacement deadline remains **May31,2027**. M3.3 may proceed only when authorized with its own Airflow/dependency gates; complete batch orchestration remains constrained by M2 blockers. No Airflow, cloud, HA or full-stack qualification performed.
+
+## M3.3 — bounded local Airflow orchestration
+
+Three manual DAGs in `orchestration/dags/liquiditygraph.py` call the existing Python3.14 application in subprocesses. Airflow runs separately under Python3.13; no financial/ML algorithm was copied into a DAG. `schedule=None`, `catchup=False`, one active run/task per DAG, global LocalExecutor parallelism1, one retry after3s, task timeout180s and DAG timeout15min bound execution. Historical-date replay requires an explicit manual trigger; there is no automatic backfill. Datasets/artifacts remain on disk, never in XCom. A configuration/source digest selects the artifact directory; advisory file locks serialize writes. Dataset generation commits its identity marker last so an interrupted write can replay. Committed checksums are rechecked on reuse. Streaming identities additionally include the explicit Airflow run ID.
+
+| DAG | Task dependency chain | Lineage and limits |
+| --- | --- | --- |
+| `liquiditygraph_dataset` | generate → validate → features → qualify | Three independently seeded synthetic runs; default1,000 payments each; existing manifest validator plus independent integer-cent reconciliation; existing causal features/900s synthetic labels; run-disjoint train/validation/test partitions. This is the local Python reference, not distributed Bronze/Silver qualification. |
+| `liquiditygraph_model` | restore → validate → train → register | Real local DVC restore; expected SHA-256 `2d1c0cdd47206a35cdddd19ddcc7412cae55e92f8e63410e081b17525b2f3b88` and pointer identity checked before fitting; existing four baselines, validation metrics and two MLflow candidate versions. Model hash, experiment/run/version identities and consumed dataset are in `evaluation.json`. No promotion/alias mutation. |
+| `liquiditygraph_stream` | readiness → publish → verify → report | Explicit private `.build/airflow-stream.json` localhost profile;1,000 events plus watermark marker, real finite materialization, lag check, Python/independent-oracle features and independently loaded verified model-bundle inference parity. Kafka/Flink remain continuous processors outside Airflow. No services are provisioned by DAG tasks. |
+
+MinIO/Spark/Trino runtime tasks are deliberately absent and remain disabled by their existing security/distribution blockers. The dataset DAG is independent of the fixed DVC training dataset; their identities must not be conflated. Models and synthetic labels remain development evidence, not real financial qualification.
+
+### Runtime selection and security boundary
+
+Two Airflow candidates were evaluated. Read-only CogniFlow inspection supplied the patched Alpine recipe, constraint discipline, existing provider knowledge and persistent metadata approach; its previous direct/mock task evidence was not accepted as scheduler qualification.
+
+| Candidate/component | Exact identity | Fresh evidence and decision |
+| --- | --- | --- |
+| Existing CogniFlow image | `cogniflow-airflow:s21-20261222`, amd64, image ID `sha256:eb67e9a9658614c409415e4e5aec42c9af586357870a1aac7ca80faa81cda624`; Airflow3.4.0/Python3.11.18 | Trivy0.77.0:38 Alpine packages and133 Python distributions,0 HIGH/CRITICAL; full SBOM generated. Inspected/scanned only. Native application subprocess compatibility favors the isolated native candidate. No CogniFlow resource changed. |
+| Selected native runtime | Airflow/core3.4.0, task-sdk1.4.0; Linux x86_64 CPython3.13.18, Astral snapshot20261211 | Locked separately in `orchestration/uv.lock`;135 installed distributions exactly match the non-project lock entries; both lock and installed-root scans0 HIGH/CRITICAL. Application stays Python3.14.10. Native installation has no OCI image digest. |
+| Required providers | standard1.21.0, common-compat1.24.0, common-io1.11.3, common-sql3.2.1, smtp3.2.3; dnspython2.9.2 | Standard supplies BashOperator; other providers are core's resolved requirements. No optional Celery/Kubernetes/cloud/provider stack installed. |
+| Persistent development metadata | SQLite3.55.0, actual WAL mode, project-owned `.build/m33-*/airflow.db` | LocalExecutor/SQLite demonstrated at parallelism1. No PostgreSQL/broker; SQLite is a development-only qualification, not production/HA capacity. |
+| Native library inventory | OpenSSL3.5.10; Expat2.11.0; CPython3.13.18 | Current pinned standalone archive, SHA-256 `611aa9224aa2888f72cb561e68938a16fd6fdfef92a2bbdaee439adf54b61dca`; source/native files checked against it before integration runs. Native C-library/host OS CVE coverage is not established by the Python package scanner; no host OS or production security attestation is claimed. |
+
+The inherited Python3.13.16 probe was superseded before final qualification. The downloaded3.13.18 distribution bundled pip metadata containing setuptools70.3.0/CVE-2025-47273 (HIGH, fixed78.1.1). Qualification stopped on discovery. The **entire unused pip installer and ensurepip bootstrap** were removed from this project-owned distribution, not merely their metadata. Rescan found no remaining installed Python packages in that sanitized base; this is removal evidence, not a claim that Trivy scans CPython's standard library. The Airflow environment itself has135 scanned distributions. No advisory suppression, disabled Java scanning or incomplete initial scan was accepted as final package qualification.
+
+`tests/test_airflow_runtime.py` gates execution on fresh clean lock/installed/sanitized-base reports, both database expiry times, SBOM presence, exact lock/installed package identities, the pinned archive digest, removed installer paths and remaining source/native file identity. Bytecode caches are regenerated in each private Airflow home. API binds127.0.0.1; SimpleAuthManager uses a project-specific user/password and JWT secret, with0600 password input and0700 home. Task environments are allowlisted, conf is JSON in an environment variable rather than shell interpolation, and credentials are never XCom/config parameters. Qualification cleanup stops owned processes and removes credential inputs, retaining metadata/history.
+
+Official references: [Airflow3.4.0 configuration](https://airflow.apache.org/docs/apache-airflow/3.4.0/configurations-ref.html), [database setup/development SQLite boundary](https://airflow.apache.org/docs/apache-airflow/stable/howto/set-up-database.html), [LocalExecutor lifecycle](https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/executor/local.html), [Python3.13.18 release/security maintenance](https://www.python.org/downloads/release/python-31318/), [pinned Astral distribution](https://github.com/astral-sh/python-build-standalone/releases/tag/20261211). Context7's Airflow/MLflow responses were cross-checked against installed3.4.0 SDK/provider/CLI source where current documentation differed.
+
+### Reproduce the isolated profile
+
+Qualification is Linux amd64 only. DAG paths derive from the repository location (`LG_PROJECT_ROOT` may override it); no developer home path is committed. Other platforms/interpreters require requalification. Start with the primary `make setup` and an accessible trusted DVC cache/owner-configured remote as described in README; a clean checkout can regenerate the seed42 dataset and `dvc add` it, verifying the pinned checksum before qualification. The model DAG intentionally fails if the verified DVC object is unavailable.
+
+From the repository, with uv/Trivy already installed and qualification services stopped, prepare the pinned interpreter using standard-library tooling; never install Airflow into the application's `.venv`:
+
+```sh
+python3 - <<'PY'
+import hashlib, json, shutil, tarfile, urllib.request
+from pathlib import Path
+assert shutil.disk_usage('.').free >= 25 * 1024**3
+root = Path('.build/python-3.13.18')
+root.mkdir(parents=True, exist_ok=True)
+name = 'cpython-3.13.18+20261211-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz'
+archive = root / name
+url = 'https://github.com/astral-sh/python-build-standalone/releases/download/20261211/' + name
+if not archive.exists():
+    urllib.request.urlretrieve(url, archive)
+sha = '611aa9224aa2888f72cb561e68938a16fd6fdfef92a2bbdaee439adf54b61dca'
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == sha
+with tarfile.open(archive) as source:
+    source.extractall(root, filter='data')
+for item in ('site-packages/pip', 'site-packages/pip-26.3.1.dist-info', 'ensurepip'):
+    path = root / 'python/lib/python3.13' / item
+    if path.exists():
+        shutil.rmtree(path)
+(root / 'identity.json').write_text(json.dumps({'name': name, 'digest': 'sha256:' + sha}))
+PY
+make setup-airflow
+make test-airflow  # includes fresh scans/SBOMs; starts and stops its own services
+```
+
+Use only after the documented native-library/host prerequisites have been reviewed; rerun qualification when runtime sources, locks or application implementations change. `make check` remains the full coverage gate. For the separate bounded streaming regression, enable `LG_FLINK_RUNTIME=1 LG_ONLINE_RUNTIME=1 LG_AIRFLOW_STREAM=1` on the existing Flink runtime test after its immutable image/DB gates pass. Its fixture supplies/deletes the private Redis/API/Kafka profile; it does not use a rejected inference image. No continuous service remains running after the tests.
+
+Qualification budgets: native Airflow/metadata target3GiB aggregate RSS; container caps remain8GB aggregate; scanner cache5GiB; project40GB; local datasets<100MB; target30GB free/stop25GB. Dataset/model and streaming profiles execute sequentially. SQLite metadata, logs, datasets and registry artifacts are kept under ignored project-owned `.build`; durable source/lock identities and acceptance results are preserved here and in the roadmap. M1.5/M2 blockers and meteorjson replacement deadline **May31,2027** remain unchanged.
+
+Streaming test isolation: execute the finite Airflow verification after the existing Redis crash/outage/replay assertions. Its watermark can advance older simulations' feature timestamps, so inserting it before those assertions invalidates their fixed-snapshot fixture. The DAG uses its own bounded consumer group; non-target historical simulations (and the preceding intentional invalid-record fixture) are rejected by the existing materializer and counted separately from the five target snapshots. Their rejection does not constitute a target financial-data failure. The failed full-suite trace was retained locally. After the ordering fix and closing read-only SQLite connections, all95 tests passed; no original replay assertion was removed or weakened.
+
+### Accepted execution evidence (2026-12-23 local /24 UTC)
+
+`make check` with all existing runtime opt-ins plus Airflow/streaming enabled: **95 passed,89.07% package coverage**, Ruff lint/format gates passed. A subsequent `make test-airflow` passed after the final task-cache environment adjustment. All four unchanged notebooks passed in fresh kernels. The sole test warning is the existing Starlette/httpx deprecation; notebook kernels additionally report their existing local TCP transport warning. No hosted CI result, production scheduler capacity or host OS security certification is inferred.
+
+The final dataset/model qualification contains seven real DAG runs (six successes and the intentional failure),31 persisted task-attempt rows, including scheduler-generated failed/retried attempts. The invalid-config task exhausted both attempts and all three downstream tasks became `upstream_failed`. Repairing an actual read-only lock permitted the second attempt to succeed. Killing the scheduler and running task produced an orphan that Airflow recovered on attempt2; prior DAG/task history persisted. Separate lost-acknowledgement registry testing proves retries reuse the same MLflow runs/versions. Historical-date replay is explicit, bounded and idempotent. No SQL task states were fabricated.
+
+| Observable | Final measurement / workload |
+| --- | --- |
+| Migration/start → scheduler-running / discovery | 6.39s / 6.99s |
+| Dataset / model workflow completion | 13.03s / 13.42s; final runs reuse verified persistent artifacts after earlier scheduler-generated creation/training for the same source identity |
+| Successful task queued → start | median6.96ms, max81.22ms; scheduling/execution overhead is development-only |
+| Transient retry → workflow completion / restart → recovered workflow | 13.56s / 36.44s; configured retry delay3s, orphan recognition contributes to recovery time |
+| Airflow aggregate RSS | final dataset/model1.34GiB; streaming1.37GiB; highest accepted full-suite observation1.47GiB, sampled at100ms |
+| Metadata growth from empty home | SQLite958,464 bytes; whole final profile41,821,023 bytes including logs/bytecode caches |
+| Streaming DAG | four scheduled tasks succeeded in53.03s;1,000 payments + marker → five newly applied snapshots, independent feature/model/API parity, verification-group lag0;43 historical non-target/invalid fixture records rejected |
+| Four notebooks | 23.80s, peak573.9MiB process-tree RSS |
+| Resource snapshot | repository5.08GiB (includes scanner3.35GiB, workflows40.1MiB); external shared project uv cache0.79GiB; combined5.87GiB before counting unchanged shared images. No new images built/downloaded. Workspace78.8GiB free; scanner temp0. Container peak1,518.1MiB, maximum aggregate configured container cap4.5GiB. |
+
+Dataset DAG:3,000 default payments reconcile, with60 causal feature rows (20 per split), SHA-256 `fc4dfe35d34270ddab481e7a964922381ecbdf4a0ad2fbd4aa4880f33b32d41c`. DVC training is a separate7,200-row/6,790,573-byte dataset with the pinned checksum above (4,800 train/1,200 validation/1,200 test). Model candidates retain version1 in their isolated registry and artifact SHA-256 `6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949`. DAG C uses the existing verified inference bundle rather than automatically deploying DAG B candidates; model bytes match but registry/run identities remain distinct. Repeated ingestion/registration produces the same dataset/model identities and no extra versions/aliases.
+
+Accepted application-source digest (sorted package `.py` bytes): `706bccc42d615f37d5ca972608101ee5f8a2329495c4276f0cc39561ded0ae24`. Final local evidence remains under `.build/m33-*`; metadata homes are retained for inspection and all owned services/temporary credential inputs were verified stopped/removed. Durable lock and scan/SBOM fingerprints:
+
+| Evidence | SHA-256 |
+| --- | --- |
+| `orchestration/uv.lock` | `b19b7292327790f4d6279c3e1b4c08f9b7d71f2f79574402e969ed2a70a71694` |
+| `uv.lock` | `73a716b012bfa5a3886a385aa432988bd6e8c72bb80a1eecdfe6e22f704a0d72` |
+| `.build/m33-airflow-image-scan.json` | `95ff1cfb82bf082b516b4b1fce00d3800dff7edefc26756d0b70a197ca1f4540` |
+| `.build/m33-airflow-image-sbom.json` | `0dcea393d5954950b723bfcebd7d18193244f84f727a80299f8ca6a52aea8d69` |
+| `.build/m33-airflow-lock-scan.json` | `936a30723481ddb4b95bacbc29ab605fe154958108df54253071f9793e13c1cd` |
+| `.build/m33-airflow-installed-scan.json` | `8faca841c7d90b08cb5e31aed1951d29e7fe7aad995622a6becd559ce3be3ab4` |
+| `.build/m33-airflow-installed-sbom.json` | `483416757f2f2e4eb4ac1c4d78db67568ca74d0f100a2dff7872c863927936ef` |
+| `.build/m33-airflow-lock-sbom.json` | `1efa9e6e4d3ae07943ab9f10a83c23baf83c3b5c4ca2d5dbf3128edaeccdc6eb` |
+| `.build/m33-python-sanitized-scan.json` | `af4ea795995a6173ddf01ba1e2382a45f97fc4f0d280775d8d6b0527ee993920` |
+| `.build/m33-application-lock-scan.json` | `017d50e06fe6d0a427f675e73dbddeadb0688f327f890653af59b31dea9775dd` |
+
+Trivy0.77.0 DB2 updated2026-12-23T19:14:37Z, next update2026-12-24T19:14:37Z; DB SHA-256 `10a7ba4d87e33963b0210180cd787124f41294c980922a39081a66c39619b432`. Java DB1 updated2026-12-22T00:59:44Z, next2026-12-25T00:59:44Z; SHA-256 `24c49b65e3419417b1cf1ec7b1b150edb475cddf4f92718b282de74aa78b8a36`. Both freshness gates passed. Fresh application-lock and inherited Kafka/Flink/Redis image scans also contain0 HIGH/CRITICAL. Scanner/native-C coverage limitations above remain explicit.

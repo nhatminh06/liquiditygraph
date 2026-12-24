@@ -481,7 +481,9 @@ def qualify_online(bootstrap, network, broker, jm, job, sample_names):
                 f"{broker}:19092",
                 "online-transactions",
                 topic,
-                "online1000,online10000",
+                "online1000,online10000,airflow"
+                if os.getenv("LG_AIRFLOW_STREAM") == "1"
+                else "online1000,online10000",
             )
             import re
 
@@ -775,6 +777,25 @@ def qualify_online(bootstrap, network, broker, jm, job, sample_names):
                 report["materialization_lag"] = high - committed
             finally:
                 check.close()
+            if os.getenv("LG_AIRFLOW_STREAM") == "1":
+                from test_airflow_runtime import qualify_stream
+
+                with server(env, "airflow") as base:
+                    report["airflow"] = qualify_stream(
+                        {
+                            "bootstrap": bootstrap,
+                            "source": "online-transactions",
+                            "features_topic": topic,
+                            "group": "airflow-" + uuid.uuid4().hex[:8],
+                            "api_url": base,
+                            "connection": {
+                                "host": "127.0.0.1",
+                                "port": env["port"],
+                                "username": "materializer",
+                                "password": env["credentials"]["materializer"],
+                            },
+                        }
+                    )
             report["memory"] = env["admin"].info("memory")["used_memory"]
             report["persistence_kib"] = int(
                 subprocess.check_output(
