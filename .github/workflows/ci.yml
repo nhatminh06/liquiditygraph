@@ -25,6 +25,8 @@ jobs:
       - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
         with:
           version: '0.13.0'
+      - run: uv python install 3.14
+      - run: uv sync --locked
       - name: Install pinned Helm
         run: |
           curl --fail --location --silent --show-error -o /tmp/helm.tar.gz https://get.helm.sh/helm-v4.3.0-linux-amd64.tar.gz
@@ -52,8 +54,6 @@ jobs:
           SCHEMAS
       - run: helm lint charts/liquiditygraph --strict
       - run: make helm-schema
-      - run: uv python install 3.14
-      - run: uv sync --locked
       - run: make check
       - name: Reproduce isolated qualification dataset
         run: |
