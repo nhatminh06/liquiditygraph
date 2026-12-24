@@ -66,7 +66,9 @@ jobs:
           assert f"md5: {md5}" in pointer and f"size: {size}" in pointer, "generated dataset differs from tracked DVC identity"
           PY
           uv run dvc config cache.dir "$RUNNER_TEMP/liquiditygraph-dvc-cache"
+          uv run dvc remote add --local local "$RUNNER_TEMP/liquiditygraph-dvc-remote"
           uv run dvc add data/training.jsonl
+          uv run dvc push
           uv run dvc status
       - run: make check
       - run: make notebooks
