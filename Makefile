@@ -16,6 +16,10 @@ check:
 	uv run --locked ruff format --check .
 	uv run --locked pytest
 
+.PHONY: helm-schema
+helm-schema:
+	.venv/bin/python scripts/helm_schema.py
+
 .PHONY: notebooks
 notebooks:
 	uv run --locked python -c 'from liquiditygraph.lifecycle import execute_notebooks; execute_notebooks()'
