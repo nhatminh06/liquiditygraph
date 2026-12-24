@@ -41,6 +41,10 @@ spec:
       serviceAccountName: {{ .Release.Name }}-kafka
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 60
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
@@ -69,6 +73,7 @@ spec:
             - {name: KAFKA_AUTO_CREATE_TOPICS_ENABLE, value: "false"}
             - {name: KAFKA_LOG_DIRS, value: /var/lib/kafka/data}
             - {name: KAFKA_HEAP_OPTS, value: "-Xms256m -Xmx512m"}
+            - {name: TMPDIR, value: /tmp}
           startupProbe:
             tcpSocket: {port: broker}
             failureThreshold: 30
@@ -78,9 +83,13 @@ spec:
             periodSeconds: 10
           resources:
             requests: {cpu: 250m, memory: 768Mi}
-            limits: {cpu: "1", memory: 1536Mi}
+            limits:
+              cpu: "1"
+              memory: 1536Mi
+              ephemeral-storage: 256Mi
           volumeMounts:
             - {name: data, mountPath: /var/lib/kafka/data}
+            - {name: tmp, mountPath: /tmp}
   volumeClaimTemplates:
     - metadata: {name: data}
       spec:

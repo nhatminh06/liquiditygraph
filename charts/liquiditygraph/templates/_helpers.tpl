@@ -15,4 +15,5 @@ capabilities:
 seccompProfile:
   type: RuntimeDefault
 runAsNonRoot: true
+readOnlyRootFilesystem: true
 {{- end -}}
