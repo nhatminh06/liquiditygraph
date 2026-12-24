@@ -1,0 +1,82 @@
+{{- if .Values.components.redis }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-redis
+  labels: {{- include "lg.labels" . | nindent 4 }}
+  {{- with .Values.workloadIdentity.redis }}
+  annotations:
+    iam.gke.io/gcp-service-account: {{ . | quote }}
+  {{- end }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-redis
+  labels: {{- include "lg.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector: {{- include "lg.selector" (dict "Release" .Release "component" "redis") | nindent 4 }}
+  ports:
+    - {name: redis, port: 6379}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}-redis
+  labels: {{- include "lg.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  serviceName: {{ .Release.Name }}-redis
+  selector:
+    matchLabels: {{- include "lg.selector" (dict "Release" .Release "component" "redis") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "lg.selector" (dict "Release" .Release "component" "redis") | nindent 8 }}
+      annotations:
+        liquiditygraph.io/qualified-local-image-id: sha256:301f882cecf327067e27bcb0057198772b91c9cdcb6d37d6971deebee5bea097
+    spec:
+      serviceAccountName: {{ .Release.Name }}-redis
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: redis
+          image: {{ .Values.images.redis | quote }}
+          command: [redis-server, /etc/redis/redis.conf]
+          args: [--appendonly, "yes", --appendfsync, always, --maxmemory, 256mb, --maxmemory-policy, noeviction, --dir, /data]
+          securityContext:
+            {{- include "lg.security" . | nindent 12 }}
+          ports:
+            - {containerPort: 6379, name: redis}
+          readinessProbe:
+            tcpSocket: {port: redis}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: redis}
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 100m, memory: 384Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: config, mountPath: /etc/redis, readOnly: true}
+      volumes:
+        - name: config
+          secret:
+            secretName: {{ .Values.redis.secretName | quote }}
+            items:
+              - {key: {{ .Values.redis.configKey | quote }}, path: redis.conf}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: {{ .Values.storageClass | quote }}
+        resources:
+          requests: {storage: 1Gi}
+{{- end }}

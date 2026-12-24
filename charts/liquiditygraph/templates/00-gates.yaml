@@ -1,0 +1,28 @@
+{{- $v := .Values -}}
+{{- range $name, $enabled := $v.components -}}
+  {{- if and $enabled (not (has $name (list "kafka" "flink" "redis"))) -}}
+    {{- fail (printf "%s is blocked: image, dependency and runtime qualification required" $name) -}}
+  {{- end -}}
+  {{- if and $enabled (ne $v.profile "streaming") -}}
+    {{- fail (printf "%s can only be activated in streaming profile" $name) -}}
+  {{- end -}}
+{{- end -}}
+{{- if or $v.components.kafka $v.components.flink $v.components.redis -}}
+  {{- $_ := required "storageClass is required for persistent streaming workloads" $v.storageClass -}}
+  {{- range $name := list "kafka" "flink" "redis" -}}
+    {{- if index $v.components $name -}}
+      {{- $image := index $v.images $name -}}
+      {{- if not (regexMatch "^[^[:space:]]+@sha256:[a-f0-9]{64}$" $image) -}}
+        {{- fail (printf "%s requires a pullable registry image pinned by OCI manifest digest" $name) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if $v.components.flink -}}
+  {{- if not $v.components.kafka -}}{{ fail "Flink requires Kafka" }}{{ end -}}
+  {{- $_ := required "Flink requires a verified ReadWriteMany storage class" $v.flinkStorageClass -}}
+  {{- $_ := required "Flink requires explicit bounded simulation IDs" $v.flink.simulations -}}
+{{- end -}}
+{{- if $v.components.redis -}}
+  {{- $_ := required "Redis requires an existing external configuration Secret" $v.redis.secretName -}}
+{{- end -}}

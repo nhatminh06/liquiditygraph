@@ -1,0 +1,151 @@
+"""Offline Helm activation and manifest contracts; no cluster contact."""
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+CHART = Path(__file__).resolve().parents[1] / "charts/liquiditygraph"
+IMAGE = "registry.example.invalid/test@sha256:" + "a" * 64
+
+
+def render(*values: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["helm", "template", "lg", str(CHART), *values],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def set_value(key: str, value: str) -> tuple[str, str]:
+    return ("--set", f"{key}={value}")
+
+
+@pytest.mark.skipif(not shutil.which("helm"), reason="Helm is not installed")
+def test_profiles_render_empty_until_explicit_activation():
+    for profile in (
+        "none",
+        "streaming",
+        "ml-lifecycle",
+        "historical-batch",
+        "inference",
+    ):
+        result = render(*set_value("profile", profile))
+        assert result.returncode == 0, result.stderr
+        assert not list(yaml.safe_load_all(result.stdout))
+
+
+@pytest.mark.skipif(not shutil.which("helm"), reason="Helm is not installed")
+def test_unqualified_and_incomplete_activation_fails_closed():
+    for component in (
+        "materializer",
+        "airflow",
+        "mlflow",
+        "inference",
+        "minio",
+        "spark",
+        "trino",
+    ):
+        result = render(
+            *set_value("profile", "streaming"),
+            *set_value(f"components.{component}", "true"),
+        )
+        assert result.returncode != 0
+        assert "blocked" in result.stderr
+    for values in (
+        ("components.kafka", "true"),
+        ("components.flink", "true"),
+        ("components.redis", "true"),
+    ):
+        result = render(*set_value("profile", "streaming"), *set_value(*values))
+        assert result.returncode != 0
+    assert render(*set_value("profile", "bogus")).returncode != 0
+
+
+@pytest.mark.skipif(not shutil.which("helm"), reason="Helm is not installed")
+def test_streaming_contracts():
+    args = (
+        *set_value("profile", "streaming"),
+        *set_value("components.kafka", "true"),
+        *set_value("components.flink", "true"),
+        *set_value("components.redis", "true"),
+        *set_value("storageClass", "standard-rwo"),
+        *set_value("flinkStorageClass", "qualified-rwx"),
+        *set_value("images.kafka", IMAGE),
+        *set_value("images.flink", IMAGE),
+        *set_value("images.redis", IMAGE),
+        *set_value("redis.secretName", "external-redis-config"),
+        *set_value("flink.simulations", "trial1000"),
+    )
+    result = render(*args)
+    assert result.returncode == 0, result.stderr
+    docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+    assert len(docs) == 14
+    assert {d["kind"] for d in docs} == {
+        "ServiceAccount",
+        "Service",
+        "StatefulSet",
+        "Deployment",
+        "Job",
+        "PersistentVolumeClaim",
+        "NetworkPolicy",
+    }
+    for doc in docs:
+        assert doc["metadata"]["name"].startswith("lg-")
+        if doc["kind"] == "Service":
+            assert doc["spec"].get("type", "ClusterIP") == "ClusterIP"
+            assert any(
+                all(
+                    pod["spec"]["selector"]["matchLabels"].get(k) == v
+                    for k, v in doc["spec"]["selector"].items()
+                )
+                for pod in docs
+                if pod["kind"] in {"StatefulSet", "Deployment"}
+            )
+        if doc["kind"] in {"StatefulSet", "Deployment", "Job"}:
+            spec = doc["spec"]["template"]["spec"]
+            assert spec["automountServiceAccountToken"] is False
+            for container in spec["containers"]:
+                assert container["image"] == IMAGE
+                assert container["resources"]["requests"]
+                assert container["resources"]["limits"]
+                assert container["securityContext"]["runAsNonRoot"] is True
+                assert container["securityContext"]["capabilities"]["drop"] == ["ALL"]
+    text = result.stdout
+    expected_ids = {
+        "kafka": "aca2f35d81fce1c73284b398e25e277743a20d01f43448330ecae3ed7c99fceb",
+        "redis": "301f882cecf327067e27bcb0057198772b91c9cdcb6d37d6971deebee5bea097",
+        "flink-jm": "793c51d71d4336c4e0ce2dc92e72692c4a36c966e548188da72187373d4334f5",
+        "flink-tm": "793c51d71d4336c4e0ce2dc92e72692c4a36c966e548188da72187373d4334f5",
+    }
+    for doc in docs:
+        if doc["kind"] in {"StatefulSet", "Deployment"}:
+            component = doc["spec"]["template"]["metadata"]["labels"][
+                "app.kubernetes.io/component"
+            ]
+            assert (
+                doc["spec"]["template"]["metadata"]["annotations"][
+                    "liquiditygraph.io/qualified-local-image-id"
+                ]
+                == "sha256:" + expected_ids[component]
+            )
+    claims = [d for d in docs if d["kind"] == "PersistentVolumeClaim"]
+    claims.extend(
+        claim
+        for d in docs
+        if d["kind"] == "StatefulSet"
+        for claim in d["spec"]["volumeClaimTemplates"]
+    )
+    assert sorted(c["spec"]["resources"]["requests"]["storage"] for c in claims) == [
+        "1Gi",
+        "5Gi",
+        "5Gi",
+    ]
+    assert "external-redis-config" in text
+    assert "qualified-rwx" in text
+    assert "kind: Secret" not in text
+    assert "LoadBalancer" not in text
+    assert "password" not in text.lower()

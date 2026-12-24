@@ -1,0 +1,31 @@
+profile: none
+workloadIdentity:
+  kafka: ""
+  flink: ""
+  redis: ""
+storageClass: ""
+flinkStorageClass: ""
+images:
+  kafka: ""
+  flink: ""
+  redis: ""
+components:
+  kafka: false
+  flink: false
+  redis: false
+  materializer: false
+  airflow: false
+  mlflow: false
+  inference: false
+  minio: false
+  spark: false
+  trino: false
+redis:
+  secretName: ""
+  configKey: redis.conf
+flink:
+  simulations: ""
+mlLifecycle:
+  airflowPostgresSecret: ""
+  mlflowPostgresSecret: ""
+  artifactBucket: ""

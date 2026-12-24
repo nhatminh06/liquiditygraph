@@ -1,0 +1,140 @@
+{{- if .Values.components.flink }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-flink
+  labels: {{- include "lg.labels" . | nindent 4 }}
+  {{- with .Values.workloadIdentity.flink }}
+  annotations:
+    iam.gke.io/gcp-service-account: {{ . | quote }}
+  {{- end }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-flink
+  labels: {{- include "lg.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector: {{- include "lg.selector" (dict "Release" .Release "component" "flink-jm") | nindent 4 }}
+  ports:
+    - {name: rpc, port: 6123}
+    - {name: blob, port: 6124}
+    - {name: rest, port: 8081}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Release.Name }}-flink-state
+  labels: {{- include "lg.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: {{ .Values.flinkStorageClass | quote }}
+  resources:
+    requests: {storage: 5Gi}
+---
+{{- range $role := list "jm" "tm" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-flink-{{ $role }}
+  labels: {{- include "lg.labels" $ | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {{- include "lg.selector" (dict "Release" $.Release "component" (printf "flink-%s" $role)) | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "lg.selector" (dict "Release" $.Release "component" (printf "flink-%s" $role)) | nindent 8 }}
+      annotations:
+        liquiditygraph.io/qualified-local-image-id: sha256:793c51d71d4336c4e0ce2dc92e72692c4a36c966e548188da72187373d4334f5
+    spec:
+      serviceAccountName: {{ $.Release.Name }}-flink
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: flink
+          image: {{ $.Values.images.flink | quote }}
+          args: [{{ if eq $role "jm" }}jobmanager{{ else }}taskmanager{{ end }}]
+          securityContext:
+            {{- include "lg.security" $ | nindent 12 }}
+          env:
+            - name: FLINK_PROPERTIES
+              value: |
+                jobmanager.rpc.address: {{ $.Release.Name }}-flink
+                jobmanager.memory.process.size: 768m
+                taskmanager.memory.process.size: 1536m
+                taskmanager.numberOfTaskSlots: 1
+                parallelism.default: 1
+                state.checkpoints.dir: file:///state/checkpoints
+                execution.checkpointing.interval: 2s
+            - {name: JAVA_TOOL_OPTIONS, value: "-XX:ActiveProcessorCount=2 --add-opens=java.base/java.util=ALL-UNNAMED"}
+          ports:
+            - {containerPort: 8081, name: rest}
+          startupProbe:
+            tcpSocket: {port: {{ if eq $role "jm" }}8081{{ else }}6122{{ end }}}
+            failureThreshold: 30
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 250m, memory: {{ if eq $role "jm" }}1Gi{{ else }}2Gi{{ end }}}
+            limits: {cpu: "1", memory: {{ if eq $role "jm" }}1536Mi{{ else }}2560Mi{{ end }}}
+          volumeMounts:
+            - {name: state, mountPath: /state}
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: {{ $.Release.Name }}-flink-state
+---
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-flink-submit
+  labels: {{- include "lg.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 1
+  template:
+    metadata:
+      labels: {{- include "lg.selector" (dict "Release" .Release "component" "flink-submit") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ .Release.Name }}-flink
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: submit
+          image: {{ .Values.images.flink | quote }}
+          command: [/opt/flink/bin/flink]
+          args:
+            - run
+            - -d
+            - -m
+            - {{ .Release.Name }}-flink:8081
+            - -c
+            - io.liquiditygraph.FinancialJob
+            - /opt/flink/usrlib/cogniflow-streaming.jar
+            - {{ .Release.Name }}-kafka:9092
+            - online-transactions
+            - online-features
+            - {{ .Values.flink.simulations | quote }}
+          securityContext:
+            {{- include "lg.security" . | nindent 12 }}
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {cpu: 500m, memory: 1Gi}
+          volumeMounts:
+            - {name: state, mountPath: /state}
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-flink-state
+{{- end }}

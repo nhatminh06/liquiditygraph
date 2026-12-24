@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["profile", "components", "images", "storageClass", "redis", "flink"],
+  "properties": {
+    "profile": {"enum": ["none", "streaming", "ml-lifecycle", "historical-batch", "inference"]},
+    "storageClass": {"type": "string"},
+    "flinkStorageClass": {"type": "string"},
+    "images": {"type": "object", "properties": {
+      "kafka": {"type": "string"}, "flink": {"type": "string"}, "redis": {"type": "string"}
+    }},
+    "components": {"type": "object", "additionalProperties": false, "properties": {
+      "kafka": {"type": "boolean"}, "flink": {"type": "boolean"},
+      "redis": {"type": "boolean"}, "materializer": {"type": "boolean"},
+      "airflow": {"type": "boolean"}, "mlflow": {"type": "boolean"},
+      "inference": {"type": "boolean"}, "minio": {"type": "boolean"},
+      "spark": {"type": "boolean"}, "trino": {"type": "boolean"}
+    }},
+    "redis": {"type": "object", "properties": {"secretName": {"type": "string"}, "configKey": {"type": "string"}}},
+    "flink": {"type": "object", "properties": {"simulations": {"type": "string"}}},
+    "mlLifecycle": {"type": "object", "properties": {
+      "airflowPostgresSecret": {"type": "string"},
+      "mlflowPostgresSecret": {"type": "string"},
+      "artifactBucket": {"type": "string"}
+    }}
+  }
+}
