@@ -51,3 +51,12 @@ Set `LG_REGISTRY` to your trusted registry directory or localhost MLflow URI, `L
 Export `.build/requirements.txt` with `uv export --only-group inference --format requirements-txt --output-file .build/requirements.txt`, then stage an explicitly approved MLflow version with `uv run python -m liquiditygraph.bundle --registry REGISTRY --name liquiditygraph-logistic --version VERSION --output .build/model`. Build with `docker build --build-arg REVISION=YOUR_COMMIT -t liquiditygraph-inference:qualification .`.
 
 The bundle originates from the trusted registry; raw training artifacts are not substituted. Runtime needs no MLflow. Run only on localhost with a read-only filesystem, dropped capabilities, no-new-privileges, 1 GB memory, one CPU and a bounded writable /tmp. The M1.5 candidate is blocked by HIGH/CRITICAL scanner findings; do not publish or deploy it as qualified. See the existing architecture document for exact evidence and remaining CI/release gates.
+
+
+## Local online feature inference
+
+Use the qualified localhost Redis profile with separate materializer and read-only inference credentials. Store client configuration in a mode0600 JSON file containing `connection` (`host`, `port`, `username`, `password`), `simulation_id`, and optional `policy` (`max_age`, `retention`, `max_future`, seconds). Defaults are300s freshness,600s retention and1s clock skew. Do not commit that file or put passwords in CLI arguments.
+
+`uv run --locked python -m liquiditygraph.online --config PRIVATE_WRITER_CONFIG --bootstrap HOST:PORT --topic FEATURE_TOPIC --group CONSUMER_GROUP --limit 10000 --seconds 60` runs bounded materialization and prints explicit outcome counts. Redis failures leave the current Kafka offset uncommitted; deterministic rejections are counted/logged and committed.
+
+For serving, use the existing verified local bundle with `LG_REGISTRY=bundle`, `LG_DOWNLOAD` pointing to that bundle, and `LG_ONLINE_CONFIG` pointing to the private read-only client configuration. Run the existing localhost Uvicorn command above. POST `{"schema_version":1,"institution_id":"institution-000"}` to `/v1/predict/institution`. The process is bound to the configured simulation. Missing, stale, incomplete or unavailable features produce explicit errors; single/batch direct-feature endpoints remain available. See architecture for actual qualification scope, security evidence and measured performance.

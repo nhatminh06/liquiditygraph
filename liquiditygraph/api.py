@@ -5,6 +5,7 @@ import json
 import logging
 import math
 import os
+import re
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -67,6 +68,19 @@ class PredictionRequest(BaseModel):
         return value
 
 
+class InstitutionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    schema_version: Literal[1]
+    institution_id: str
+
+    @field_validator("institution_id")
+    @classmethod
+    def valid_institution(cls, value):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value):
+            raise ValueError("invalid institution")
+        return value
+
+
 class BatchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
     schema_version: Literal[1]
@@ -92,6 +106,16 @@ class Prediction(BaseModel):
     horizon_seconds: int
     request_id: str
     provenance: str = "synthetic-model educational prediction"
+
+
+class InstitutionPrediction(Prediction):
+    institution_id: str
+    simulation_id: str
+    feature_id: str
+    feature_timestamp: str
+    materialized_timestamp: str
+    feature_age_seconds: float
+    expires_at: str
 
 
 class BatchPrediction(BaseModel):
@@ -124,6 +148,7 @@ def create_app(
     max_batch=64,
     max_body=262144,
     max_concurrency=4,
+    feature_store=None,
 ):
     if min(max_batch, max_body, max_concurrency) < 1:
         raise ValueError("positive limits required")
@@ -209,6 +234,8 @@ def create_app(
             yield
             state["payload"] = None
             ready.set(0)
+            if feature_store is not None:
+                feature_store.close()
 
     app = FastAPI(
         title="LiquidityGraph synthetic risk inference", version="1", lifespan=lifespan
@@ -236,6 +263,7 @@ def create_app(
                 "/v1/model",
                 "/v1/predict",
                 "/v1/predict/batch",
+                "/v1/predict/institution",
                 "/metrics",
                 "/openapi.json",
                 "/docs",
@@ -354,6 +382,38 @@ def create_app(
             request_id=request.state.request_id,
         )
 
+    @app.post("/v1/predict/institution", response_model=InstitutionPrediction)
+    async def institution(body: InstitutionRequest, request: Request):
+        readiness()
+        if feature_store is None:
+            raise HTTPException(503, "features_unavailable")
+        from redis.exceptions import RedisError
+
+        try:
+            snapshot = await run_in_threadpool(feature_store.get, body.institution_id)
+        except RedisError:
+            raise HTTPException(503, "features_unavailable") from None
+        except ValueError as exc:
+            statuses = {
+                "features_missing": 404,
+                "features_stale": 409,
+                "features_future": 409,
+                "features_invalid": 422,
+            }
+            code = str(exc) if str(exc) in statuses else "features_invalid"
+            raise HTTPException(statuses[code], code) from None
+        request.state.batch_size = 1
+        prediction = (
+            await run_in_threadpool(
+                infer, [snapshot["features"]], request.state.request_id
+            )
+        )[0]
+        return InstitutionPrediction(
+            **prediction.model_dump(),
+            institution_id=body.institution_id,
+            **{k: v for k, v in snapshot.items() if k != "features"},
+        )
+
     @app.get("/metrics")
     def expose_metrics():
         return Response(
@@ -364,6 +424,11 @@ def create_app(
 
 
 def app_factory():
+    online_store = None
+    if os.environ.get("LG_ONLINE_CONFIG"):
+        from .online import from_config
+
+        online_store = from_config(os.environ["LG_ONLINE_CONFIG"])
     if os.environ.get("LG_REGISTRY") == "bundle":
         identity = json.loads(
             (
@@ -376,6 +441,7 @@ def app_factory():
             identity["model"],
             identity["version"],
             Path(os.environ.get("LG_DOWNLOAD", "artifacts/serving-download")),
+            feature_store=online_store,
         )
     return create_app(
         os.environ["LG_REGISTRY"],
@@ -385,4 +451,5 @@ def app_factory():
         max_batch=int(os.environ.get("LG_MAX_BATCH", "64")),
         max_body=int(os.environ.get("LG_MAX_BODY", "262144")),
         max_concurrency=int(os.environ.get("LG_CONCURRENCY", "4")),
+        feature_store=online_store,
     )

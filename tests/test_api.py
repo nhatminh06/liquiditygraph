@@ -218,3 +218,74 @@ def test_admission_limit(serving, tmp_path, monkeypatch):
         finally:
             release.set()
         assert future.result().status_code == 200
+
+
+def test_institution_endpoint_reuses_backend_and_has_explicit_errors(serving, tmp_path):
+    from types import SimpleNamespace
+
+    root, identity, features, _report = serving
+    snapshot = {
+        "features": features,
+        "feature_id": "s:a:1",
+        "feature_timestamp": "2026-01-01T00:00:00Z",
+        "materialized_timestamp": "2026-01-01T00:00:01Z",
+        "feature_age_seconds": 1.0,
+        "simulation_id": "s",
+        "expires_at": "2026-01-01T00:10:00Z",
+    }
+    store = SimpleNamespace(get=lambda bank: snapshot, close=lambda: None)
+    app = create_app(
+        root / "registry",
+        "liquiditygraph-logistic",
+        str(identity["versions"]["logistic"]),
+        tmp_path,
+        feature_store=store,
+    )
+    with TestClient(app) as client:
+        online = client.post(
+            "/v1/predict/institution", json={"schema_version": 1, "institution_id": "a"}
+        )
+        direct = client.post(
+            "/v1/predict", json={"schema_version": 1, "features": features}
+        )
+        assert (
+            online.status_code == 200
+            and online.json()["probability"] == direct.json()["probability"]
+        )
+        assert online.json()["feature_timestamp"] == snapshot["feature_timestamp"]
+        for code, status in [
+            ("features_missing", 404),
+            ("features_stale", 409),
+            ("features_invalid", 422),
+            ("features_future", 409),
+        ]:
+
+            def fail(bank, code=code):
+                raise ValueError(code)
+
+            store.get = fail
+            response = client.post(
+                "/v1/predict/institution",
+                json={"schema_version": 1, "institution_id": "a"},
+            )
+            assert response.status_code == status and response.json()["detail"] == code
+        import redis
+
+        def unavailable(bank):
+            raise redis.ConnectionError("secret backend details")
+
+        store.get = unavailable
+        assert (
+            client.post(
+                "/v1/predict/institution",
+                json={"schema_version": 1, "institution_id": "a"},
+            ).status_code
+            == 503
+        )
+        assert (
+            client.post(
+                "/v1/predict/institution",
+                json={"schema_version": 1, "institution_id": "bad:key"},
+            ).status_code
+            == 422
+        )

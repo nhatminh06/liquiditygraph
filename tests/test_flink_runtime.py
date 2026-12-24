@@ -180,6 +180,7 @@ def test_actual_flink_checkpoint_recovery(tmp_path):
     bootstrap = f"127.0.0.1:{kafka_port}"
     rest = f"http://127.0.0.1:{rest_port}"
     report = {"image": image, "workloads": [], "samples": []}
+    sample_names = [broker, jm, tm]
     stop = threading.Event()
     records = {}
     duplicates = 0
@@ -234,7 +235,7 @@ def test_actual_flink_checkpoint_recovery(tmp_path):
         while not stop.is_set():
             try:
                 rows = docker(
-                    "stats", "--no-stream", "--format", "{{json .}}", broker, jm, tm
+                    "stats", "--no-stream", "--format", "{{json .}}", *sample_names
                 )
                 report["samples"].append([json.loads(row) for row in rows.splitlines()])
             except subprocess.SubprocessError, ValueError:
@@ -589,6 +590,12 @@ def test_actual_flink_checkpoint_recovery(tmp_path):
         report["broker_allocated"] = docker(
             "exec", broker, "du", "-sk", "/var/lib/kafka/data"
         )
+        if os.getenv("LG_ONLINE_RUNTIME") == "1":
+            from test_online_runtime import qualify_online
+
+            report["online"] = qualify_online(
+                bootstrap, network, broker, jm, job, sample_names
+            )
         report["status"] = "PASS"
     finally:
         stop.set()
