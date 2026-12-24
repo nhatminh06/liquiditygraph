@@ -54,7 +54,6 @@ jobs:
           SCHEMAS
       - run: helm lint charts/liquiditygraph --strict
       - run: make helm-schema
-      - run: make check
       - name: Reproduce isolated qualification dataset
         run: |
           uv run python -m liquiditygraph dataset --seed 42 --output data/training.jsonl
@@ -66,6 +65,10 @@ jobs:
           size = p.stat().st_size
           assert f"md5: {md5}" in pointer and f"size: {size}" in pointer, "generated dataset differs from tracked DVC identity"
           PY
+          uv run dvc config cache.dir "$RUNNER_TEMP/liquiditygraph-dvc-cache"
+          uv run dvc add data/training.jsonl
+          uv run dvc status
+      - run: make check
       - run: make notebooks
       - name: Retrieve exact qualification model and export locked runtime
         run: |
