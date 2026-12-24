@@ -247,3 +247,20 @@ def test_schema_identity_before_deserialization(tmp_path, monkeypatch):
     )
     with pytest.raises(ValueError, match="metadata"):
         load_artifact(model, trusted=True)
+
+
+def test_dvc_serialization_migrates_without_original_orjson():
+    from importlib import metadata
+
+    import meteorjson
+    import orjson
+    from dvc_data import json_compat
+    from sqltrie.serialized import json_dumps, json_loads
+
+    with pytest.raises(metadata.PackageNotFoundError):
+        metadata.distribution("orjson")
+    assert orjson.dumps is meteorjson.dumps
+    assert orjson.loads is meteorjson.loads
+    record = {"amount": 9007199254740993, "nested": ["USD", {"a": 2}]}
+    assert json_compat.loads(json_compat.dumps(record)) == record
+    assert json_loads(json_dumps(record)) == record

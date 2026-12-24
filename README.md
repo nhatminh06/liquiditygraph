@@ -30,6 +30,8 @@ The experiment compares training prevalence, current-stress persistence, scaled 
 
 Run `make notebooks` from the repository root to execute exactly four bounded notebooks sequentially in fresh kernels; outputs remain uncommitted. If host cache locations are read-only, set `MPLCONFIGDIR`, `IPYTHONDIR`, `JUPYTER_DATA_DIR` and `JUPYTER_RUNTIME_DIR` to writable task-local directories. Notebook kernels require localhost sockets.
 
+DVC's transitive serialization uses the maintained `meteorjson[orjson]==3.13.0` compatibility hook. `uv` excludes the original vulnerable orjson distribution. Use `uv sync --locked`; the regression suite verifies both DVC serialization paths and the absence of the original package. Trail of Bits' temporary support ends May 31, 2027; replace this migration before that date.
+
 Generate versioned data with `uv run python -m liquiditygraph dataset --seed 42 --output data/training.jsonl`. Configure your own external local remote using `dvc remote modify --local local url /your/local/storage`, then `dvc push data/training.jsonl.dvc`. Set `DVC_SITE_CACHE_DIR` to a writable directory if needed. The remote path is intentionally uncommitted.
 
 `liquiditygraph.lifecycle.track`, `promote` and `retrieve` provide local SQLite tracking, explicit validation-based alias assignment and exact-version retrieval. Treat the local registry and artifacts as trusted inputs; pickle checksums do not establish provenance against malicious replacement.
