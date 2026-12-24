@@ -25,13 +25,47 @@ jobs:
       - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
         with:
           version: '0.13.0'
+      - name: Install pinned Helm
+        run: |
+          curl --fail --location --silent --show-error -o /tmp/helm.tar.gz https://get.helm.sh/helm-v4.3.0-linux-amd64.tar.gz
+          echo '86584a54def73570558f66f5111cc53dfed56689637ae32c1201205d494f54fb  /tmp/helm.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/helm.tar.gz -C /tmp linux-amd64/helm
+          echo /tmp/linux-amd64 >> "$GITHUB_PATH"
+      - name: Install pinned kubeconform and Kubernetes schemas
+        run: |
+          mkdir -p .build/kubeconform .build/kubeconform-schemas
+          curl --fail --location --silent --show-error -o /tmp/kubeconform.tar.gz https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
+          echo '9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  /tmp/kubeconform.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/kubeconform.tar.gz -C .build/kubeconform kubeconform
+          base=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/d1c4696e4196b30341bd6831f1eaead0585ce936/v1.35.0-standalone
+          while read -r name digest; do
+            curl --fail --location --silent --show-error "$base/$name" -o ".build/kubeconform-schemas/$name"
+            echo "$digest  .build/kubeconform-schemas/$name" | sha256sum -c -
+          done <<'SCHEMAS'
+          deployment-apps-v1.json e0f5e5486bc14dd2771d5b9e99fa9792d5d8ef7dfd6ac1a2ed91d91e22617c3c
+          statefulset-apps-v1.json 00026588a76edd429779946603d2b5ea498f46fa155fe171436683fe84ea9606
+          job-batch-v1.json 85513da9dd232628b4a939ca7d90de3c4e33f6b2696d1a3884149f01507bb614
+          networkpolicy-networking-v1.json be560a81ffc57089b397fad50b7fc31d78ae3fc78f932fb14f2889b3d48acbe5
+          persistentvolumeclaim-v1.json da8ccc9843c287e6fbbb6ef18c51816eaa98e71f556f2b7ec39858fdb04b0507
+          service-v1.json 271470f6d48b52dcd3c30bdf567d032e3a36e63b9c8d55e0af5cc02121c928b3
+          serviceaccount-v1.json bb601bf7cb05c10fbd5b4ade4d8b9c1467bf342d82e53cc2d8db0c9e7dde5bbf
+          SCHEMAS
+      - run: helm lint charts/liquiditygraph --strict
+      - run: make helm-schema
       - run: uv python install 3.14
       - run: uv sync --locked
       - run: make check
       - name: Reproduce isolated qualification dataset
         run: |
           uv run python -m liquiditygraph dataset --seed 42 --output data/training.jsonl
-          uv run dvc add data/training.jsonl
+          uv run python - <<'PY'
+          import hashlib, pathlib
+          p = pathlib.Path("data/training.jsonl")
+          pointer = pathlib.Path("data/training.jsonl.dvc").read_text()
+          md5 = hashlib.md5(p.read_bytes()).hexdigest()
+          size = p.stat().st_size
+          assert f"md5: {md5}" in pointer and f"size: {size}" in pointer, "generated dataset differs from tracked DVC identity"
+          PY
       - run: make notebooks
       - name: Retrieve exact qualification model and export locked runtime
         run: |

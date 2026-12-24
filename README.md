@@ -1,6 +1,6 @@
 # LiquidityGraph
 
-A planned distributed financial risk intelligence and MLOps platform. M0.0 documents architecture and qualification gates; it deploys no services or models. Public observations, synthetic transactions and simulated exposures remain distinct. No verified interbank exposures or liquidity-event labels are claimed.
+LiquidityGraph is an educational financial liquidity risk intelligence and MLOps platform. It combines synthetic transaction generation, point-in-time features, model experiments, event streaming, online feature materialization and bounded inference. Public observations, synthetic transactions and simulated exposures remain distinct. No verified interbank exposures or liquidity-event labels are claimed.
 
 - [Agent instructions](AGENTS.md)
 - [Roadmap and provisional course requirements](docs/ROADMAP.md)
@@ -8,9 +8,21 @@ A planned distributed financial risk intelligence and MLOps platform. M0.0 docum
 
 ## Python development
 
-Use Python 3.14 and uv. Run `make setup` to install locked dependencies, `make test` for Pytest with the 81% coverage gate, `make lint` for Ruff, `make format` to format code, and `make check` for all local gates. CI runs the same `make check` command on pushes and pull requests.
+Use Python 3.14 and uv. Run `make setup`, then `make check` for Ruff lint/format and Pytest with the 81% coverage gate. `make notebooks` runs all four notebooks in fresh kernels. Hosted CI also validates Helm schemas and blocks on container vulnerability findings; it does not publish images or deploy cloud resources.
 
-Next: M1 financial data contracts and baseline. Infrastructure dependencies will be qualified when their implementation begins. Cloud provisioning requires separate authorization.
+Python foundations, the synthetic financial and ML lifecycle, local streaming components, Airflow workflows, Terraform preparation and offline Helm packaging have implementation evidence described in the roadmap. Local qualification does not establish production readiness or GCP deployment readiness.
+
+## Repository map
+
+- `liquiditygraph/`: data contracts, features, models, APIs, streaming and workflow logic.
+- `tests/`: unit, contract and opt-in runtime tests.
+- `notebooks/`: exactly four reproducible notebooks.
+- `orchestration/`: isolated Airflow project and DAG.
+- `streaming/`: Java Flink job and pinned build inputs.
+- `charts/liquiditygraph/`: gated offline Kubernetes packaging.
+- `infra/terraform/`: bounded GCP infrastructure configuration and mocked tests.
+- `docs/`: canonical roadmap and architecture evidence.
+- `data/training.jsonl.dvc`: tracked dataset identity; generated data is ignored.
 
 ## Synthetic transactions
 
@@ -24,13 +36,15 @@ Independent dataset validation now requires a manifest with final per-institutio
 
 Run `uv run --locked python -m liquiditygraph train --seed 42 --output artifacts/baseline`, then `uv run --locked python -m liquiditygraph evaluate --model artifacts/baseline --trusted-local-artifact`. Evaluation regenerates the frozen synthetic dataset and verifies its checksum. Only use artifacts you created and trust: pickle loading can execute code, and a checksum alone does not authenticate the author. Generated models and metrics remain ignored under `artifacts/`.
 
-The experiment compares training prevalence, current-stress persistence, scaled logistic regression, and bounded histogram boosting. Entire simulation runs belong to one partition; thresholds use validation data only. Outputs include test metrics, scenario/current-stress subgroups, configuration, feature order, split metadata, and checksums. Synthetic performance establishes software behavior, not real-world financial validity.
+The experiment compares training prevalence, current-stress persistence, scaled logistic regression, and bounded histogram boosting. Entire simulation runs belong to one partition; thresholds use validation data only. Outputs include test metrics, scenario/current-stress subgroups, configuration, feature order, split metadata, and checksums. DVC identity, MLflow tracking/registration, explicit promotion and exact-version retrieval have local qualification evidence. Synthetic performance establishes software behavior, not real-world financial validity.
 
 ## Local lifecycle and notebooks
 
 Run `make notebooks` from the repository root to execute exactly four bounded notebooks sequentially in fresh kernels; outputs remain uncommitted. If host cache locations are read-only, set `MPLCONFIGDIR`, `IPYTHONDIR`, `JUPYTER_DATA_DIR` and `JUPYTER_RUNTIME_DIR` to writable task-local directories. Notebook kernels require localhost sockets.
 
 DVC's transitive serialization uses the maintained `meteorjson[orjson]==3.13.0` compatibility hook. `uv` excludes the original vulnerable orjson distribution. Use `uv sync --locked`; the regression suite verifies both DVC serialization paths and the absence of the original package. Trail of Bits' temporary support ends May 31, 2027; replace this migration before that date.
+
+The four notebooks are `01_eda.ipynb`, `02_preprocessing.ipynb`, `03_modeling.ipynb`, and `04_deployment.ipynb`. They execute in fresh kernels and use bounded synthetic examples. Hosted CI regenerates the qualification dataset and checks its MD5 and byte size against the tracked DVC pointer before notebook execution. This deterministic check is separate from restoring DVC object content from an external remote; no cloud remote is configured for CI.
 
 Generate versioned data with `uv run python -m liquiditygraph dataset --seed 42 --output data/training.jsonl`. Configure your own external local remote using `dvc remote modify --local local url /your/local/storage`, then `dvc push data/training.jsonl.dvc`. Set `DVC_SITE_CACHE_DIR` to a writable directory if needed. The remote path is intentionally uncommitted.
 
@@ -60,3 +74,9 @@ Use the qualified localhost Redis profile with separate materializer and read-on
 `uv run --locked python -m liquiditygraph.online --config PRIVATE_WRITER_CONFIG --bootstrap HOST:PORT --topic FEATURE_TOPIC --group CONSUMER_GROUP --limit 10000 --seconds 60` runs bounded materialization and prints explicit outcome counts. Redis failures leave the current Kafka offset uncommitted; deterministic rejections are counted/logged and committed.
 
 For serving, use the existing verified local bundle with `LG_REGISTRY=bundle`, `LG_DOWNLOAD` pointing to that bundle, and `LG_ONLINE_CONFIG` pointing to the private read-only client configuration. Run the existing localhost Uvicorn command above. POST `{"schema_version":1,"institution_id":"institution-000"}` to `/v1/predict/institution`. The process is bound to the configured simulation. Missing, stale, incomplete or unavailable features produce explicit errors; single/batch direct-feature endpoints remain available. See architecture for actual qualification scope, security evidence and measured performance.
+
+## Infrastructure status and limits
+
+Kafka 4.4, Flink 1.20.5 and Redis 7.4 have bounded local runtime qualification evidence. Airflow and MLflow lifecycle behavior is qualified locally with explicit promotion controls. Terraform is validated offline and selects bounded GKE, GCS and Artifact Registry resources; it has not provisioned cloud resources. Helm renders gated development workloads and validates them against pinned local Kubernetes schemas. CI retrieves and hash-checks the pinned validator and schema files. CI performs tests, notebook execution and a blocking vulnerability scan before its local container smoke test; it does not publish images or deploy infrastructure.
+
+Qualified local image IDs are not registry manifest digests. The current inference image has HIGH/CRITICAL findings and remains blocked. Genuine MinIO remains a course requirement with unresolved distribution/security blockers. Spark/Delta runtime qualification, Trino Delta integration, GCS Flink checkpoint recovery, registry publication/provenance, GKE scheduling and production authentication remain incomplete. This project uses synthetic closed-system transactions and does not establish real-world financial prediction validity or production readiness. See [ROADMAP.md](docs/ROADMAP.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md) for exact milestone evidence and blockers.
