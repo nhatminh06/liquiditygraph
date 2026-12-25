@@ -141,7 +141,7 @@ spec:
             - {name: LG_REGISTRY, value: bundle}
             - {name: LG_DOWNLOAD, value: /app/model}
             - {name: LG_EXPECTED_MODEL_SHA256, value: {{ .Values.app.modelSha256 | quote }}}
-            {{- if .Values.components.redis }}
+            {{- if and .Values.components.redis .Values.app.onlineInference }}
             - {name: LG_ONLINE_CONFIG, value: /run/liquiditygraph/client.json}
             {{- end }}
           ports: [{containerPort: 8000, name: http}]

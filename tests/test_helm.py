@@ -274,3 +274,26 @@ def test_single_node_checkpoint_and_peak_memory_budget():
             memory = container["resources"]["limits"]["memory"]
             total += int(memory[:-2]) * (1024 if memory.endswith("Gi") else 1)
     assert total <= 7 * 1024
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_online_inference_configuration_changes_existing_api_behavior(enabled):
+    result = render(
+        *set_value("profile", "streaming"),
+        *set_value("components.inference", "true"),
+        *set_value("components.redis", "true"),
+        *set_value("images.application", IMAGE),
+        *set_value("images.redis", IMAGE),
+        *set_value("redis.secretName", "redis-config"),
+        *set_value("storageClass", "standard"),
+        *set_value("app.modelSha256", "a" * 64),
+        *set_value("app.inferenceSecretName", "client-config"),
+        *set_value("app.onlineInference", str(enabled).lower()),
+    )
+    assert result.returncode == 0, result.stderr
+    docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+    pod = next(d for d in docs if d["kind"] == "Deployment")["spec"]["template"]["spec"]
+    env = {e["name"]: e["value"] for e in pod["containers"][0]["env"]}
+    assert ("LG_ONLINE_CONFIG" in env) is enabled
+    assert env["LG_REGISTRY"] == "bundle"
+    assert env["LG_EXPECTED_MODEL_SHA256"] == "a" * 64

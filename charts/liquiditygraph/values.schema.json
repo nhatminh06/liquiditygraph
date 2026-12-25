@@ -19,6 +19,7 @@
     "redis": {"type": "object", "properties": {"secretName": {"type": "string"}, "configKey": {"type": "string"}}},
     "flink": {"type": "object", "properties": {"simulations": {"type": "string"}, "localCheckpoint": {"type": "boolean"}}},
     "app": {"type": "object", "properties": {
+      "onlineInference": {"type": "boolean"},
       "materializerSecretName": {"type": "string"}, "inferenceSecretName": {"type": "string"},
       "modelSha256": {"type": "string"}, "simulation": {"type": "string"},
       "start": {"type": "string"}, "seed": {"type": "integer"},
