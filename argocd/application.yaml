@@ -4,14 +4,14 @@ metadata:
   name: liquiditygraph
   namespace: argocd
   annotations:
-    liquiditygraph.io/approved-revision: a14c3dc7046fcfd0156dd175450820cd647910da
+    liquiditygraph.io/approved-revision: 5ebf3a0adecbcce7d5e1013a9a634560afe0a84e
     liquiditygraph.io/repository-auth: external-secret-required
 spec:
   project: liquiditygraph
   source:
     repoURL: https://github.com/nhatminh06/liquiditygraph.git
     path: charts/liquiditygraph
-    targetRevision: a14c3dc7046fcfd0156dd175450820cd647910da
+    targetRevision: 5ebf3a0adecbcce7d5e1013a9a634560afe0a84e
     helm:
       releaseName: liquiditygraph
       values: |
