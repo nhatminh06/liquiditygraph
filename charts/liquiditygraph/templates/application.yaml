@@ -30,6 +30,7 @@ spec:
     metadata:
       labels: {{- include "lg.selector" (dict "Release" .Release "component" "materializer") | nindent 8 }}
     spec:
+      imagePullSecrets: [{name: ghcr-pull}]
       serviceAccountName: {{ .Release.Name }}-materializer
       automountServiceAccountToken: false
       securityContext: {runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001}
@@ -194,6 +195,7 @@ spec:
     metadata:
       labels: {{- include "lg.selector" (dict "Release" .Release "component" "producer") | nindent 8 }}
     spec:
+      imagePullSecrets: [{name: ghcr-pull}]
       serviceAccountName: {{ .Release.Name }}-producer
       automountServiceAccountToken: false
       restartPolicy: Never

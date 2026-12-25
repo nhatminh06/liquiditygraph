@@ -140,10 +140,20 @@ def publish_synthetic(client, topic, *, simulation_id, seed, count, start):
     _identifier(simulation_id)
     if type(count) is not int or not 1 <= count <= 10000:
         raise ValueError("bounded synthetic trial required")
-    config = Config(5, count, seed, "pressure", start, 0.001, 100000, 100)
+    config = Config(5, count, seed, "pressure", start, 0.001, 1000, 100)
     transactions = list(generate(config))
+    balances = {f"institution-{i:03d}": 1000 for i in range(5)}
+    for event in transactions:
+        if event.outcome == "settled":
+            balances[event.sender] -= event.amount
+            balances[event.receiver] += event.amount
+    sender = max(balances, key=balances.get)
+    receiver = next(bank for bank in balances if bank != sender)
     advance = replace(
         transactions[-1],
+        sender=sender,
+        receiver=receiver,
+        outcome="settled",
         event_id="watermark",
         amount=1,
         timestamp=start + timedelta(seconds=64),

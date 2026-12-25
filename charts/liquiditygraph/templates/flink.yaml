@@ -17,6 +17,7 @@ metadata:
   labels: {{- include "lg.labels" . | nindent 4 }}
 spec:
   clusterIP: None
+  publishNotReadyAddresses: true
   selector: {{- include "lg.selector" (dict "Release" .Release "component" "flink-jm") | nindent 4 }}
   ports:
     - {name: rpc, port: 6123}
@@ -49,8 +50,9 @@ spec:
     metadata:
       labels: {{- include "lg.selector" (dict "Release" $.Release "component" (printf "flink-%s" $role)) | nindent 8 }}
       annotations:
-        liquiditygraph.io/qualified-local-image-id: sha256:793c51d71d4336c4e0ce2dc92e72692c4a36c966e548188da72187373d4334f5
+        liquiditygraph.io/qualified-local-image-id: sha256:5832d56d3fadb97f0be034ab5bf61a8147cdb6bff66a9c8aa4432101776ced68
     spec:
+      imagePullSecrets: [{name: ghcr-pull}]
       serviceAccountName: {{ $.Release.Name }}-flink
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 60
@@ -58,6 +60,15 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+      initContainers:
+        - name: writable-config
+          image: {{ $.Values.images.flink | quote }}
+          command: [/bin/sh, -ec, "cp -r /opt/flink/conf/. /work/"]
+          securityContext: {{- include "lg.security" $ | nindent 12 }}
+          resources:
+            requests: {cpu: 25m, memory: 32Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          volumeMounts: [{name: config, mountPath: /work}]
       containers:
         - name: flink
           image: {{ $.Values.images.flink | quote }}
@@ -65,11 +76,14 @@ spec:
           securityContext:
             {{- include "lg.security" $ | nindent 12 }}
           env:
+            - {name: FLINK_LOG_DIR, value: /tmp}
             - name: FLINK_PROPERTIES
               value: |
                 jobmanager.rpc.address: {{ $.Release.Name }}-flink
                 jobmanager.memory.process.size: 768m
                 taskmanager.memory.process.size: 1536m
+                rest.bind-address: 0.0.0.0
+                taskmanager.rpc.port: 6122
                 taskmanager.numberOfTaskSlots: 1
                 parallelism.default: 1
                 state.checkpoints.dir: file:///state/checkpoints
@@ -81,6 +95,12 @@ spec:
             tcpSocket: {port: {{ if eq $role "jm" }}8081{{ else }}6122{{ end }}}
             failureThreshold: 30
             periodSeconds: 5
+          readinessProbe:
+            tcpSocket: {port: {{ if eq $role "jm" }}8081{{ else }}6122{{ end }}}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: {{ if eq $role "jm" }}8081{{ else }}6122{{ end }}}
+            periodSeconds: 20
           resources:
             requests: {cpu: 250m, memory: {{ if eq $role "jm" }}768Mi{{ else }}1536Mi{{ end }}}
             limits:
@@ -88,9 +108,13 @@ spec:
               memory: {{ if eq $role "jm" }}1Gi{{ else }}2Gi{{ end }}
               ephemeral-storage: 512Mi
           volumeMounts:
+            - {name: config, mountPath: /opt/flink/conf}
+            - {name: logs, mountPath: /opt/flink/log}
             - {name: state, mountPath: /state}
             - {name: tmp, mountPath: /tmp}
       volumes:
+        - {name: config, emptyDir: {sizeLimit: 16Mi}}
+        - {name: logs, emptyDir: {sizeLimit: 64Mi}}
         - name: state
           persistentVolumeClaim:
             claimName: {{ $.Release.Name }}-flink-state
@@ -110,6 +134,7 @@ spec:
     metadata:
       labels: {{- include "lg.selector" (dict "Release" .Release "component" "flink-submit") | nindent 8 }}
     spec:
+      imagePullSecrets: [{name: ghcr-pull}]
       serviceAccountName: {{ .Release.Name }}-flink
       automountServiceAccountToken: false
       restartPolicy: Never
@@ -120,6 +145,7 @@ spec:
       containers:
         - name: submit
           image: {{ .Values.images.flink | quote }}
+          env: [{name: FLINK_LOG_DIR, value: /tmp}]
           command: [/opt/flink/bin/flink]
           args:
             - run

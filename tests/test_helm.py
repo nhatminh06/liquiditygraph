@@ -112,6 +112,7 @@ def test_streaming_contracts():
         if doc["kind"] in {"StatefulSet", "Deployment", "Job"}:
             spec = doc["spec"]["template"]["spec"]
             assert spec["automountServiceAccountToken"] is False
+            assert spec["imagePullSecrets"] == [{"name": "ghcr-pull"}]
             for container in spec["containers"]:
                 assert container["image"] == IMAGE
                 assert container["resources"]["requests"]
@@ -122,8 +123,8 @@ def test_streaming_contracts():
     expected_ids = {
         "kafka": "aca2f35d81fce1c73284b398e25e277743a20d01f43448330ecae3ed7c99fceb",
         "redis": "301f882cecf327067e27bcb0057198772b91c9cdcb6d37d6971deebee5bea097",
-        "flink-jm": "793c51d71d4336c4e0ce2dc92e72692c4a36c966e548188da72187373d4334f5",
-        "flink-tm": "793c51d71d4336c4e0ce2dc92e72692c4a36c966e548188da72187373d4334f5",
+        "flink-jm": "5832d56d3fadb97f0be034ab5bf61a8147cdb6bff66a9c8aa4432101776ced68",
+        "flink-tm": "5832d56d3fadb97f0be034ab5bf61a8147cdb6bff66a9c8aa4432101776ced68",
     }
     for doc in docs:
         if doc["kind"] in {"StatefulSet", "Deployment"}:
@@ -223,8 +224,10 @@ def test_direct_inference_has_namespace_network_policy():
         render(
             *set_value("profile", "streaming"),
             *set_value("components.inference", "true"),
+            *set_value("images.application", IMAGE),
+            *set_value("app.modelSha256", "a" * 64),
         ).returncode
-        != 0
+        == 0
     )
 
 

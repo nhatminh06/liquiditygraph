@@ -222,3 +222,24 @@ def test_encode_rejects_naive_time_and_shutdown_reports_pending():
     for kwargs in [{"limit": 0}, {"timeout": 0}]:
         with pytest.raises(ValueError):
             events.publish(p, "transactions", [EVENT], "s", **kwargs)
+
+
+def test_synthetic_producer_matches_flink_settlement_contract():
+    producer = Producer()
+    events.publish_synthetic(
+        producer,
+        "transactions",
+        simulation_id="trial",
+        seed=42,
+        count=1000,
+        start=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+    balances = {f"institution-{i:03d}": 1000 for i in range(5)}
+    for _, message in producer.sent:
+        event, _ = events.decode(message["value"])
+        accepted = balances[event.sender] >= event.amount
+        assert accepted == (event.outcome == "settled")
+        if accepted:
+            balances[event.sender] -= event.amount
+            balances[event.receiver] += event.amount
+    assert sum(balances.values()) == 5000

@@ -37,6 +37,7 @@ spec:
       annotations:
         liquiditygraph.io/qualified-local-image-id: sha256:301f882cecf327067e27bcb0057198772b91c9cdcb6d37d6971deebee5bea097
     spec:
+      imagePullSecrets: [{name: ghcr-pull}]
       serviceAccountName: {{ .Release.Name }}-redis
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30

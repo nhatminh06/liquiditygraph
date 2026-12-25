@@ -38,10 +38,13 @@ spec:
       annotations:
         liquiditygraph.io/qualified-local-image-id: sha256:aca2f35d81fce1c73284b398e25e277743a20d01f43448330ecae3ed7c99fceb
     spec:
+      imagePullSecrets: [{name: ghcr-pull}]
       serviceAccountName: {{ .Release.Name }}-kafka
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 60
       volumes:
+        - {name: config, emptyDir: {sizeLimit: 16Mi}}
+        - {name: logs, emptyDir: {sizeLimit: 64Mi}}
         - name: tmp
           emptyDir:
             sizeLimit: 128Mi
@@ -49,6 +52,15 @@ spec:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+      initContainers:
+        - name: writable-config
+          image: {{ .Values.images.kafka | quote }}
+          command: [/bin/sh, -ec, "cp -r /opt/kafka/config/. /work/"]
+          securityContext: {{- include "lg.security" . | nindent 12 }}
+          resources:
+            requests: {cpu: 25m, memory: 32Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          volumeMounts: [{name: config, mountPath: /work}]
       containers:
         - name: kafka
           image: {{ .Values.images.kafka | quote }}
@@ -81,6 +93,9 @@ spec:
           readinessProbe:
             tcpSocket: {port: broker}
             periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: broker}
+            periodSeconds: 20
           resources:
             requests: {cpu: 250m, memory: 512Mi}
             limits:
@@ -88,6 +103,8 @@ spec:
               memory: 1Gi
               ephemeral-storage: 256Mi
           volumeMounts:
+            - {name: config, mountPath: /opt/kafka/config}
+            - {name: logs, mountPath: /opt/kafka/logs}
             - {name: data, mountPath: /var/lib/kafka/data}
             - {name: tmp, mountPath: /tmp}
   volumeClaimTemplates:
