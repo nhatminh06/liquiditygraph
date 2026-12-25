@@ -54,6 +54,7 @@ def test_unqualified_and_incomplete_activation_fails_closed():
         assert "blocked" in result.stderr
     for component in ("materializer", "producer"):
         result = render(
+            *set_value("images.application", ""),
             *set_value("profile", "streaming"),
             *set_value(f"components.{component}", "true"),
         )
