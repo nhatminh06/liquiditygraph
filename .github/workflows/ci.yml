@@ -29,19 +29,19 @@ jobs:
       - run: uv sync --locked
       - name: Install pinned Helm
         run: |
-          curl --fail --location --silent --show-error -o /tmp/helm.tar.gz https://get.helm.sh/helm-v4.3.0-linux-amd64.tar.gz
+          curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 -o /tmp/helm.tar.gz https://get.helm.sh/helm-v4.3.0-linux-amd64.tar.gz
           echo '86584a54def73570558f66f5111cc53dfed56689637ae32c1201205d494f54fb  /tmp/helm.tar.gz' | sha256sum -c -
           tar -xzf /tmp/helm.tar.gz -C /tmp linux-amd64/helm
           echo /tmp/linux-amd64 >> "$GITHUB_PATH"
       - name: Install pinned kubeconform and Kubernetes schemas
         run: |
           mkdir -p .build/kubeconform .build/kubeconform-schemas
-          curl --fail --location --silent --show-error -o /tmp/kubeconform.tar.gz https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
+          curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 -o /tmp/kubeconform.tar.gz https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
           echo '9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  /tmp/kubeconform.tar.gz' | sha256sum -c -
           tar -xzf /tmp/kubeconform.tar.gz -C .build/kubeconform kubeconform
           base=https://raw.githubusercontent.com/yannh/kubernetes-json-schema/d1c4696e4196b30341bd6831f1eaead0585ce936/v1.35.0-standalone
           while read -r name digest; do
-            curl --fail --location --silent --show-error "$base/$name" -o ".build/kubeconform-schemas/$name"
+            curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 "$base/$name" -o ".build/kubeconform-schemas/$name"
             echo "$digest  .build/kubeconform-schemas/$name" | sha256sum -c -
           done <<'SCHEMAS'
           deployment-apps-v1.json e0f5e5486bc14dd2771d5b9e99fa9792d5d8ef7dfd6ac1a2ed91d91e22617c3c
@@ -81,7 +81,7 @@ jobs:
         run: docker build --build-arg REVISION="$GITHUB_SHA" -t liquiditygraph-inference:ci .
       - name: Provision verified Trivy
         run: |
-          curl --fail --location --silent --show-error -o /tmp/trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 -o /tmp/trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
           echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  /tmp/trivy.tar.gz' | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/trivy-bin"
           tar -xzf /tmp/trivy.tar.gz -C "$RUNNER_TEMP/trivy-bin" trivy
@@ -128,7 +128,7 @@ jobs:
       - name: Release build remains local; no publication
         run: |
           docker build --build-arg REVISION="$GITHUB_SHA" -t liquiditygraph-inference:approved .
-          curl --fail --location --silent --show-error -o /tmp/trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 -o /tmp/trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
           echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  /tmp/trivy.tar.gz' | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/trivy-bin"
           tar -xzf /tmp/trivy.tar.gz -C "$RUNNER_TEMP/trivy-bin" trivy
