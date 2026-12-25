@@ -83,7 +83,7 @@ def test_streaming_contracts():
         *set_value("images.flink", IMAGE),
         *set_value("images.redis", IMAGE),
         *set_value("redis.secretName", "external-redis-config"),
-        *set_value("flink.simulations", "trial1000"),
+        *set_value("app.simulation", "simulation-2"),
     )
     result = render(*args)
     assert result.returncode == 0, result.stderr
@@ -121,6 +121,11 @@ def test_streaming_contracts():
                 assert container["securityContext"]["runAsNonRoot"] is True
                 assert container["securityContext"]["capabilities"]["drop"] == ["ALL"]
     text = result.stdout
+    flink_job = next(d for d in docs if d["kind"] == "Job")
+    assert (
+        flink_job["spec"]["template"]["spec"]["containers"][0]["args"][-1]
+        == "simulation-2"
+    )
     expected_ids = {
         "kafka": "aca2f35d81fce1c73284b398e25e277743a20d01f43448330ecae3ed7c99fceb",
         "redis": "301f882cecf327067e27bcb0057198772b91c9cdcb6d37d6971deebee5bea097",
@@ -202,6 +207,19 @@ def test_application_workloads_are_gated_and_private():
             c["securityContext"]["readOnlyRootFilesystem"] for c in pod["containers"]
         )
         assert all(c["resources"]["limits"]["memory"] for c in pod["containers"])
+        if workload["metadata"]["name"] == "lg-materializer":
+            init = pod["initContainers"][0]
+            assert init["args"][-2:] == ["--simulation", "trial"]
+            args = pod["containers"][0]["args"]
+            assert args[-2:] == ["--simulation", "trial"]
+        else:
+            assert "--simulation" in pod["containers"][0]["args"]
+            assert (
+                pod["containers"][0]["args"][
+                    pod["containers"][0]["args"].index("--simulation") + 1
+                ]
+                == "trial"
+            )
     assert "kind: Secret" not in result.stdout
 
 
@@ -238,7 +256,6 @@ def test_single_node_checkpoint_and_peak_memory_budget():
         *set_value("profile", "streaming"),
         *set_value("storageClass", "standard"),
         *set_value("flink.localCheckpoint", "true"),
-        *set_value("flink.simulations", "trial"),
         *set_value("redis.secretName", "redis-config"),
         *set_value("app.materializerSecretName", "materializer-client"),
         *set_value("app.inferenceSecretName", "inference-client"),
@@ -276,6 +293,38 @@ def test_single_node_checkpoint_and_peak_memory_budget():
     assert total <= 7 * 1024
 
 
+@pytest.mark.skipif(not shutil.which("helm"), reason="Helm is not installed")
+@pytest.mark.parametrize("simulation", ["", "*", "a/b", "a,b", "x" * 129])
+def test_streaming_rejects_missing_or_malformed_shared_simulation(simulation):
+    result = render(
+        *set_value("profile", "streaming"),
+        *set_value("components.kafka", "true"),
+        *set_value("components.flink", "true"),
+        *set_value("storageClass", "standard"),
+        *set_value("flink.localCheckpoint", "true"),
+        *set_value("images.kafka", IMAGE),
+        *set_value("images.flink", IMAGE),
+        *set_value("app.simulation", simulation),
+    )
+    assert result.returncode != 0
+
+
+@pytest.mark.skipif(not shutil.which("helm"), reason="Helm is not installed")
+def test_legacy_flink_simulations_override_is_rejected_by_schema():
+    result = render(
+        *set_value("profile", "streaming"),
+        *set_value("components.kafka", "true"),
+        *set_value("components.flink", "true"),
+        *set_value("storageClass", "standard"),
+        *set_value("flink.localCheckpoint", "true"),
+        *set_value("images.kafka", IMAGE),
+        *set_value("images.flink", IMAGE),
+        *set_value("flink.simulations", "r4trial"),
+        *set_value("app.simulation", "r4trial"),
+    )
+    assert result.returncode != 0
+
+
 @pytest.mark.parametrize("enabled", [True, False])
 def test_online_inference_configuration_changes_existing_api_behavior(enabled):
     result = render(
@@ -289,11 +338,13 @@ def test_online_inference_configuration_changes_existing_api_behavior(enabled):
         *set_value("app.modelSha256", "a" * 64),
         *set_value("app.inferenceSecretName", "client-config"),
         *set_value("app.onlineInference", str(enabled).lower()),
+        *set_value("app.simulation", "simulation-2" if enabled else ""),
     )
     assert result.returncode == 0, result.stderr
     docs = [d for d in yaml.safe_load_all(result.stdout) if d]
     pod = next(d for d in docs if d["kind"] == "Deployment")["spec"]["template"]["spec"]
     env = {e["name"]: e["value"] for e in pod["containers"][0]["env"]}
     assert ("LG_ONLINE_CONFIG" in env) is enabled
+    assert env.get("LG_SIMULATION_ID") == ("simulation-2" if enabled else None)
     assert env["LG_REGISTRY"] == "bundle"
     assert env["LG_EXPECTED_MODEL_SHA256"] == "a" * 64

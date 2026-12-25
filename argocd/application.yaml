@@ -37,7 +37,6 @@ spec:
           trino: false
         flink:
           localCheckpoint: true
-          simulations: r4trial
         flinkStorageClass: ''
         images:
           application: ghcr.io/nhatminh06/liquiditygraph-inference@sha256:cbeb3ee8e1afc5ac4dee9515403f2f9216284240bc158b7eeae16b5a3549bb1e

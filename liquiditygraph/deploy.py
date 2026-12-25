@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import signal
 import threading
 from datetime import datetime
@@ -15,8 +16,14 @@ from redis.exceptions import RedisError
 from .events import consumer_config, producer_config, publish_synthetic
 
 
-def stage_config(source, target):
+def _simulation_id(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", value):
+        raise ValueError("invalid simulation identity")
+
+
+def stage_config(source, target, expected_simulation):
     """Copy a group-readable projected Secret into a private pod-local file."""
+    _simulation_id(expected_simulation)
     source, target = Path(source), Path(target)
     if source.stat().st_mode & 0o007:
         raise ValueError("world-readable Secret refused")
@@ -24,6 +31,15 @@ def stage_config(source, target):
         data = incoming.read(65537)
         if len(data) > 65536:
             raise ValueError("Secret too large")
+    try:
+        config = json.loads(data)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("invalid Secret config") from exc
+    if (
+        not isinstance(config, dict)
+        or config.get("simulation_id") != expected_simulation
+    ):
+        raise ValueError("simulation identity mismatch")
     with open(
         target, "xb", opener=lambda p, flags: os.open(p, flags, 0o600)
     ) as outgoing:
@@ -111,6 +127,7 @@ def main():
     staging = commands.add_parser("stage")
     staging.add_argument("--source", required=True)
     staging.add_argument("--target", required=True)
+    staging.add_argument("--simulation", required=True)
     producer = commands.add_parser("produce")
     for name in ("bootstrap", "transactions", "features", "simulation", "start"):
         producer.add_argument("--" + name, required=True)
@@ -119,10 +136,11 @@ def main():
     materializer = commands.add_parser("materialize")
     for name in ("bootstrap", "features", "group", "config"):
         materializer.add_argument("--" + name, required=True)
+    materializer.add_argument("--simulation", required=True)
     materializer.add_argument("--port", type=int, default=8082)
     args = parser.parse_args()
     if args.command == "stage":
-        stage_config(args.source, args.target)
+        stage_config(args.source, args.target, args.simulation)
         return
     from confluent_kafka import Consumer, Producer
     from confluent_kafka.admin import AdminClient
@@ -156,7 +174,7 @@ def main():
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
-    store = from_config(args.config)
+    store = from_config(args.config, expected_simulation=args.simulation)
     status = MaterializerStatus(store.client)
     server = serve_status(status, args.port)
     thread = threading.Thread(target=server.serve_forever, daemon=True)

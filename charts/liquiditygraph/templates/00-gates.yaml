@@ -26,7 +26,7 @@
   {{- if not $v.flink.localCheckpoint -}}
     {{- $_ := required "Flink requires a verified ReadWriteMany storage class" $v.flinkStorageClass -}}
   {{- end -}}
-  {{- $_ := required "Flink requires explicit bounded simulation IDs" $v.flink.simulations -}}
+  {{- $_ := required "Flink requires an explicit simulation ID" $v.app.simulation -}}
 {{- end -}}
 {{- if $v.components.redis -}}
   {{- $_ := required "Redis requires an existing external configuration Secret" $v.redis.secretName -}}
@@ -48,6 +48,10 @@
 {{- end -}}
 {{- if $v.components.producer -}}
   {{- if not $v.components.kafka -}}{{ fail "producer requires Kafka" }}{{ end -}}
-  {{- $_ := required "producer simulation is required" $v.app.simulation -}}
   {{- $_ := required "producer fixed start time is required" $v.app.start -}}
+{{- end -}}
+{{- if or $v.components.flink $v.components.producer $v.components.materializer (and $v.components.inference $v.components.redis $v.app.onlineInference) -}}
+  {{- if not (regexMatch "^[A-Za-z0-9_-]{1,128}$" $v.app.simulation) -}}
+    {{- fail "streaming workloads require one explicit valid app.simulation ID" -}}
+  {{- end -}}
 {{- end -}}

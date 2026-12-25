@@ -39,7 +39,7 @@ spec:
         - name: private-config
           image: {{ .Values.images.application | quote }}
           command: [python, -m, liquiditygraph.deploy, stage]
-          args: [--source, /secrets/client.json, --target, /run/liquiditygraph/client.json]
+          args: [--source, /secrets/client.json, --target, /run/liquiditygraph/client.json, --simulation, {{ .Values.app.simulation | quote }}]
           securityContext: {{- include "lg.security" . | nindent 12 }}
           resources:
             requests: {cpu: 25m, memory: 64Mi}
@@ -51,7 +51,7 @@ spec:
         - name: materializer
           image: {{ .Values.images.application | quote }}
           command: [python, -m, liquiditygraph.deploy, materialize]
-          args: [--bootstrap, {{ printf "%s-kafka:9092" .Release.Name | quote }}, --features, online-features, --group, liquiditygraph-materializer, --config, /run/liquiditygraph/client.json]
+          args: [--bootstrap, {{ printf "%s-kafka:9092" .Release.Name | quote }}, --features, online-features, --group, liquiditygraph-materializer, --config, /run/liquiditygraph/client.json, --simulation, {{ .Values.app.simulation | quote }}]
           securityContext: {{- include "lg.security" . | nindent 12 }}
           ports: [{containerPort: 8082, name: health}]
           startupProbe:
@@ -118,12 +118,12 @@ spec:
       automountServiceAccountToken: false
       securityContext: {runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001}
       terminationGracePeriodSeconds: 30
-      {{- if .Values.components.redis }}
+      {{- if and .Values.components.redis .Values.app.onlineInference }}
       initContainers:
         - name: private-config
           image: {{ .Values.images.application | quote }}
           command: [python, -m, liquiditygraph.deploy, stage]
-          args: [--source, /secrets/client.json, --target, /run/liquiditygraph/client.json]
+          args: [--source, /secrets/client.json, --target, /run/liquiditygraph/client.json, --simulation, {{ .Values.app.simulation | quote }}]
           securityContext: {{- include "lg.security" . | nindent 12 }}
           resources:
             requests: {cpu: 25m, memory: 64Mi}
@@ -143,6 +143,7 @@ spec:
             - {name: LG_EXPECTED_MODEL_SHA256, value: {{ .Values.app.modelSha256 | quote }}}
             {{- if and .Values.components.redis .Values.app.onlineInference }}
             - {name: LG_ONLINE_CONFIG, value: /run/liquiditygraph/client.json}
+            - {name: LG_SIMULATION_ID, value: {{ .Values.app.simulation | quote }}}
             {{- end }}
           ports: [{containerPort: 8000, name: http}]
           startupProbe:
