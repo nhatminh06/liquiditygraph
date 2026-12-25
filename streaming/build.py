@@ -23,8 +23,8 @@ ARTIFACTS = [
     (
         "org/apache/kafka",
         "kafka-clients",
-        "3.9.2",
-        "014b4ef36884478a932641818b080c36a8f8e2e92dc771e800c9d2694f4f83d8",
+        "4.2.2",
+        "109b6c65c134fd65a424563c8377510f4d42e278e9fef0961d0450173e65496a",
     ),
     (
         "at/yawk/lz4",
@@ -44,7 +44,7 @@ ARTIFACTS = [
 def build():
     if shutil.disk_usage(".").free < 25 * 1024**3:
         raise RuntimeError("disk reserve below 25 GiB")
-    context = Path(".build/stream-image")
+    context = Path(".build/stream-image-m448r1")
     dependencies = context / "deps"
     dependencies.mkdir(parents=True, exist_ok=True)
     libraries = Path(".build/flink-libs")
@@ -115,7 +115,15 @@ def build():
         raise RuntimeError("parent image identity changed")
     recipe = "FROM cogniflow-flink:s21-20261222\nCOPY --chown=flink:flink deps/ /opt/flink/lib/\nCOPY --chown=flink:flink financial.jar /opt/flink/usrlib/cogniflow-streaming.jar\n"
     subprocess.run(
-        ["docker", "build", "-t", "liquiditygraph-flink:m3.1", "-f", "-", str(context)],
+        [
+            "docker",
+            "build",
+            "-t",
+            "liquiditygraph-flink:m4.4.8-r1",
+            "-f",
+            "-",
+            str(context),
+        ],
         input=recipe,
         text=True,
         check=True,

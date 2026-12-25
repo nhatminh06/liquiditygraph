@@ -129,7 +129,7 @@ def assert_parity(records, events, simulation, point):
 
 
 def test_java_feature_reference(tmp_path):
-    gate(".build/m31-final-scan.json")
+    gate(os.getenv("LG_FLINK_SCAN", ".build/m31-final-scan.json"))
     path = tmp_path / "events.jsonl"
     events = fixture()
     path.write_bytes(b"\n".join(encode(e, "reference")[1] for e in events))
@@ -139,7 +139,10 @@ def test_java_feature_reference(tmp_path):
             [
                 "java",
                 "-cp",
-                ".build/stream-classes:.build/flink-libs/*:.build/stream-image/deps/*",
+                os.getenv(
+                    "LG_FLINK_CLASSPATH",
+                    ".build/stream-classes:.build/flink-libs/*:.build/stream-image/deps/*",
+                ),
                 "io.liquiditygraph.FinancialJob",
                 "reference",
                 str(path),
@@ -156,8 +159,8 @@ def test_java_feature_reference(tmp_path):
 
 
 def test_actual_flink_checkpoint_recovery(tmp_path):
-    image = gate(".build/m31-final-scan.json")
-    gate(".build/m30-kafka-scan.json", KAFKA_IMAGE)
+    image = gate(os.getenv("LG_FLINK_SCAN", ".build/m31-final-scan.json"))
+    gate(os.getenv("LG_KAFKA_SCAN", ".build/m30-kafka-scan.json"), KAFKA_IMAGE)
     assert shutil.disk_usage(".").free > 25 * 1024**3
     name = "liquiditygraph-m31-" + uuid.uuid4().hex[:8]
     network = name + "-net"
@@ -616,7 +619,7 @@ def test_actual_flink_checkpoint_recovery(tmp_path):
 
 
 def test_java_rejects_schema_overflow(tmp_path):
-    gate(".build/m31-final-scan.json")
+    gate(os.getenv("LG_FLINK_SCAN", ".build/m31-final-scan.json"))
     data = json.loads(encode(fixture()[0], "reference")[1])
     data["schema_version"] = 4294967297
     source = tmp_path / "invalid.jsonl"
@@ -625,7 +628,10 @@ def test_java_rejects_schema_overflow(tmp_path):
         [
             "java",
             "-cp",
-            ".build/stream-classes:.build/flink-libs/*:.build/stream-image/deps/*",
+            os.getenv(
+                "LG_FLINK_CLASSPATH",
+                ".build/stream-classes:.build/flink-libs/*:.build/stream-image/deps/*",
+            ),
             "io.liquiditygraph.FinancialJob",
             "reference",
             str(source),
