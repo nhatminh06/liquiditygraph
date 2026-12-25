@@ -24,6 +24,10 @@ helm-schema:
 argocd-schema:
 	UV_CACHE_DIR="$(CURDIR)/.build/uv-cache" uv run --locked python scripts/argocd_schema.py
 
+.PHONY: m43-preflight
+m43-preflight:
+	python3 scripts/m43_preflight.py
+
 .PHONY: notebooks
 notebooks:
 	uv run --locked python -c 'from liquiditygraph.lifecycle import execute_notebooks; execute_notebooks()'
