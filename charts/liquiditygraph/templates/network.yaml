@@ -1,0 +1,61 @@
+{{- if or .Values.components.kafka .Values.components.flink .Values.components.redis .Values.components.materializer .Values.components.inference .Values.components.producer }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-default-deny
+  labels: {{- include "lg.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/name: liquiditygraph
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-streaming
+  labels: {{- include "lg.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/name: liquiditygraph
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/name: liquiditygraph
+      ports:
+        - {protocol: TCP, port: 9092}
+        - {protocol: TCP, port: 6122}
+        - {protocol: TCP, port: 6123}
+        - {protocol: TCP, port: 6124}
+        - {protocol: TCP, port: 8081}
+        - {protocol: TCP, port: 6379}
+        - {protocol: TCP, port: 8000}
+        - {protocol: TCP, port: 8082}
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: kafka
+      ports:
+        - {protocol: TCP, port: 9093}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/name: liquiditygraph
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+{{- end }}

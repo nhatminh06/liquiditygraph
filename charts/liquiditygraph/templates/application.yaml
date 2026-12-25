@@ -1,0 +1,216 @@
+{{- if .Values.components.materializer }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-materializer
+  labels: {{- include "lg.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-materializer
+  labels: {{- include "lg.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "lg.selector" (dict "Release" .Release "component" "materializer") | nindent 4 }}
+  ports:
+    - {name: health, port: 8082}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-materializer
+  labels: {{- include "lg.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {{- include "lg.selector" (dict "Release" .Release "component" "materializer") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "lg.selector" (dict "Release" .Release "component" "materializer") | nindent 8 }}
+    spec:
+      imagePullSecrets: [{name: ghcr-pull}]
+      serviceAccountName: {{ .Release.Name }}-materializer
+      automountServiceAccountToken: false
+      securityContext: {runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001}
+      terminationGracePeriodSeconds: 30
+      initContainers:
+        - name: private-config
+          image: {{ .Values.images.application | quote }}
+          command: [python, -m, liquiditygraph.deploy, stage]
+          args: [--source, /secrets/client.json, --target, /run/liquiditygraph/client.json]
+          securityContext: {{- include "lg.security" . | nindent 12 }}
+          resources:
+            requests: {cpu: 25m, memory: 64Mi}
+            limits: {cpu: 100m, memory: 128Mi, ephemeral-storage: 32Mi}
+          volumeMounts:
+            - {name: secret, mountPath: /secrets, readOnly: true}
+            - {name: private, mountPath: /run/liquiditygraph}
+      containers:
+        - name: materializer
+          image: {{ .Values.images.application | quote }}
+          command: [python, -m, liquiditygraph.deploy, materialize]
+          args: [--bootstrap, {{ printf "%s-kafka:9092" .Release.Name | quote }}, --features, online-features, --group, liquiditygraph-materializer, --config, /run/liquiditygraph/client.json]
+          securityContext: {{- include "lg.security" . | nindent 12 }}
+          ports: [{containerPort: 8082, name: health}]
+          startupProbe:
+            httpGet: {path: /healthz, port: health}
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            httpGet: {path: /readyz, port: health}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: health}
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 512Mi, ephemeral-storage: 128Mi}
+          volumeMounts:
+            - {name: private, mountPath: /run/liquiditygraph, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: private, emptyDir: {sizeLimit: 1Mi}}
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
+        - name: secret
+          secret:
+            secretName: {{ .Values.app.materializerSecretName | quote }}
+            defaultMode: 288
+            items: [{key: client.json, path: client.json}]
+---
+{{- end }}
+{{- if .Values.components.inference }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-inference
+  labels: {{- include "lg.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-inference
+  labels: {{- include "lg.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "lg.selector" (dict "Release" .Release "component" "inference") | nindent 4 }}
+  ports:
+    - {name: http, port: 8000}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-inference
+  labels: {{- include "lg.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {{- include "lg.selector" (dict "Release" .Release "component" "inference") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "lg.selector" (dict "Release" .Release "component" "inference") | nindent 8 }}
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+      serviceAccountName: {{ .Release.Name }}-inference
+      automountServiceAccountToken: false
+      securityContext: {runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001}
+      terminationGracePeriodSeconds: 30
+      {{- if .Values.components.redis }}
+      initContainers:
+        - name: private-config
+          image: {{ .Values.images.application | quote }}
+          command: [python, -m, liquiditygraph.deploy, stage]
+          args: [--source, /secrets/client.json, --target, /run/liquiditygraph/client.json]
+          securityContext: {{- include "lg.security" . | nindent 12 }}
+          resources:
+            requests: {cpu: 25m, memory: 64Mi}
+            limits: {cpu: 100m, memory: 128Mi, ephemeral-storage: 32Mi}
+          volumeMounts:
+            - {name: secret, mountPath: /secrets, readOnly: true}
+            - {name: private, mountPath: /run/liquiditygraph}
+      {{- end }}
+      containers:
+        - name: inference
+          image: {{ .Values.images.application | quote }}
+          command: [python, -m, uvicorn, liquiditygraph.api:app_factory, --factory, --host, 0.0.0.0, --port, "8000", --workers, "1"]
+          securityContext: {{- include "lg.security" . | nindent 12 }}
+          env:
+            - {name: LG_REGISTRY, value: bundle}
+            - {name: LG_DOWNLOAD, value: /app/model}
+            - {name: LG_EXPECTED_MODEL_SHA256, value: {{ .Values.app.modelSha256 | quote }}}
+            {{- if and .Values.components.redis .Values.app.onlineInference }}
+            - {name: LG_ONLINE_CONFIG, value: /run/liquiditygraph/client.json}
+            {{- end }}
+          ports: [{containerPort: 8000, name: http}]
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "1", memory: 1Gi, ephemeral-storage: 128Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            {{- if .Values.components.redis }}
+            - {name: private, mountPath: /run/liquiditygraph, readOnly: true}
+            {{- end }}
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
+        {{- if .Values.components.redis }}
+        - {name: private, emptyDir: {sizeLimit: 1Mi}}
+        - name: secret
+          secret:
+            secretName: {{ .Values.app.inferenceSecretName | quote }}
+            defaultMode: 288
+            items: [{key: client.json, path: client.json}]
+        {{- end }}
+---
+{{- end }}
+{{- if .Values.components.producer }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-producer
+  labels: {{- include "lg.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-producer
+  labels: {{- include "lg.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 180
+  template:
+    metadata:
+      labels: {{- include "lg.selector" (dict "Release" .Release "component" "producer") | nindent 8 }}
+    spec:
+      imagePullSecrets: [{name: ghcr-pull}]
+      serviceAccountName: {{ .Release.Name }}-producer
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext: {runAsUser: 10001, runAsGroup: 10001}
+      containers:
+        - name: producer
+          image: {{ .Values.images.application | quote }}
+          command: [python, -m, liquiditygraph.deploy, produce]
+          args: [--bootstrap, {{ printf "%s-kafka:9092" .Release.Name | quote }}, --transactions, online-transactions, --features, online-features, --simulation, {{ .Values.app.simulation | quote }}, --start, {{ .Values.app.start | quote }}, --seed, {{ .Values.app.seed | quote }}, --count, {{ .Values.app.count | quote }}]
+          securityContext: {{- include "lg.security" . | nindent 12 }}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 512Mi, ephemeral-storage: 128Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
+{{- end }}

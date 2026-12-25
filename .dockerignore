@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!liquiditygraph/
+!liquiditygraph/*.py
+!.build/
+!.build/requirements.txt
+!.build/model/
+!.build/model/model.pkl
+!.build/model/metadata.json
+!.build/model/bundle.json

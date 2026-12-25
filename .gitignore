@@ -11,6 +11,13 @@ __pycache__/
 .pytest_cache/
 .coverage
 htmlcov/
-/data/
+/data/*
+!/data/*.dvc
+!/data/.gitignore
 /artifacts/
 /graphify-out/
+
+/.build/
+*.tfvars
+*.tfvars.json
+*.tfplan
