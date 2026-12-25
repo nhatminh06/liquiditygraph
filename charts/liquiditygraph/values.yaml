@@ -29,7 +29,7 @@ flink:
   simulations: ""
   localCheckpoint: false
 app:
-  onlineInference: true
+  onlineInference: false
   materializerSecretName: ""
   inferenceSecretName: ""
   modelSha256: ""
