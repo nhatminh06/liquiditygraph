@@ -34,6 +34,9 @@ dev = [
     "pytest-cov>=6,<8",
     "ruff>=0.14,<1",
 ]
+qualification = [
+    "pyarrow==27.0.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

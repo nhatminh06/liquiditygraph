@@ -24,6 +24,19 @@ helm-schema:
 notebooks:
 	uv run --locked python -c 'from liquiditygraph.lifecycle import execute_notebooks; execute_notebooks()'
 
+# Two fully isolated repetitions prove deterministic logical results and cleanup.
+.PHONY: test-trino-delta-runtime
+test-trino-delta-runtime:
+	@python3 -c 'import shutil; assert shutil.disk_usage(".").free >= 25 * 1024**3, "disk reserve below 25 GiB"'
+	mkdir -p .build/m39
+	TMPDIR="$(CURDIR)/.build/scanner-tmp" trivy image --cache-dir .build/trivy --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 0 --format json --output .build/m39/trino-scan.json sha256:a2a3151903663b9ac0a8e4079984562a52e87a2dd7df3ec4085126a5946d9b49
+	TMPDIR="$(CURDIR)/.build/scanner-tmp" trivy image --cache-dir .build/trivy --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 0 --format json --output .build/m39/seaweed-scan.json sha256:6b131a5c6c7634c3dc0e0e92ed8412d54c5c84975209afdbb4ecb36003df46ec
+	@set +e; \
+	LG_TRINO_DELTA_RUNTIME=1 LG_QUALIFICATION_REPORT="$(CURDIR)/.build/m39/run1.json" uv run --locked --group qualification pytest tests/test_trino_delta_runtime.py -s --no-cov; first=$$?; \
+	LG_TRINO_DELTA_RUNTIME=1 LG_QUALIFICATION_REPORT="$(CURDIR)/.build/m39/run2.json" uv run --locked --group qualification pytest tests/test_trino_delta_runtime.py -s --no-cov; second=$$?; \
+	python3 -c 'import json; a=json.load(open(".build/m39/run1.json")); b=json.load(open(".build/m39/run2.json")); assert a["cleanup"] == b["cleanup"] == {"containers_removed": True, "network_removed": True}; assert a["status"] == b["status"] == "PASS", (a.get("status"), a.get("blocker"), b.get("status"), b.get("blocker")); assert a["logical_result_sha256"] == b["logical_result_sha256"], (a["logical_result_sha256"], b["logical_result_sha256"]); print("independent runtime reproductions have equal logical results:", a["logical_result_sha256"])'; compare=$$?; \
+	test $$first -eq 0 -a $$second -eq 0 -a $$compare -eq 0
+
 # Workspace storage avoids the small /tmp tmpfs; no Java scanning is disabled.
 SPARK_IMAGE ?= cogniflow-spark:3.5.5-delta-3.3.2
 .PHONY: scan-spark
