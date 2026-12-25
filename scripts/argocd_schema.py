@@ -155,24 +155,38 @@ def validate_application_contract(project: dict, application: dict) -> list[str]
     if options != {"Prune=false", "CreateNamespace=false", "FailOnSharedResource=true"}:
         errors.append("sync options differ from the reviewed manual policy")
     values = yaml.safe_load(source.get("helm", {}).get("values", "")) or {}
-    components = {
-        "kafka",
-        "flink",
-        "redis",
-        "materializer",
-        "airflow",
-        "mlflow",
-        "inference",
-        "minio",
-        "spark",
-        "trino",
-    }
-    if values.get("profile") != "none" or values.get("components") != dict.fromkeys(
-        components, False
+    enabled = {"kafka", "flink", "redis", "materializer", "producer", "inference"}
+    disabled = {"airflow", "mlflow", "minio", "spark", "trino"}
+    components = values.get("components", {})
+    if (
+        values.get("profile") != "streaming"
+        or any(components.get(name) is not True for name in enabled)
+        or any(components.get(name) is not False for name in disabled)
     ):
-        errors.append("blocked workload components must remain disabled")
-    if values.get("images") != {"kafka": "", "flink": "", "redis": ""}:
-        errors.append("unqualified image identities must remain empty")
+        errors.append("blocked workload or missing qualified streaming component")
+    qualified = {
+        "kafka": "aca2f35d81fce1c73284b398e25e277743a20d01f43448330ecae3ed7c99fceb",
+        "redis": "301f882cecf327067e27bcb0057198772b91c9cdcb6d37d6971deebee5bea097",
+        "flink": "5832d56d3fadb97f0be034ab5bf61a8147cdb6bff66a9c8aa4432101776ced68",
+        "application": "cbeb3ee8e1afc5ac4dee9515403f2f9216284240bc158b7eeae16b5a3549bb1e",
+    }
+    images = values.get("images", {})
+    for name, digest in qualified.items():
+        repository = "inference" if name == "application" else name
+        expected = f"ghcr.io/nhatminh06/liquiditygraph-{repository}@sha256:{digest}"
+        if images.get(name) != expected:
+            errors.append("unqualified image identities must not be activated")
+    if source.get("helm", {}).get("releaseName") != "liquiditygraph":
+        errors.append("existing Helm release name must be preserved")
+    if values.get("app", {}).get("modelSha256") != (
+        "6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949"
+    ):
+        errors.append("approved model identity must be preserved")
+    if (
+        values.get("storageClass") != "standard"
+        or values.get("flink", {}).get("localCheckpoint") is not True
+    ):
+        errors.append("existing single-node persistent storage must be preserved")
     if values.get("workloadIdentity") != {"kafka": "", "flink": "", "redis": ""}:
         errors.append("unqualified workload identities must remain empty")
     if project_spec.get("roles", []):
@@ -192,7 +206,7 @@ def main() -> None:
     if errors:
         raise SystemExit("GitOps contract errors: " + "; ".join(errors))
     print(
-        "GitOps policy: PASS (manual sync, immutable approved revision, workloads disabled)"
+        "GitOps policy: PASS (manual sync, immutable approved revision, qualified images)"
     )
 
 

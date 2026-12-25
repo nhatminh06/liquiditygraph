@@ -103,12 +103,19 @@ def test_duplicate_manifest_keys_are_rejected(tmp_path):
         load_manifest(path)
 
 
-def test_gitops_values_keep_every_workload_disabled():
+def test_gitops_values_preserve_only_qualified_workloads():
     _, application = documents()
     values = yaml.safe_load(application["spec"]["source"]["helm"]["values"])
-    assert values["profile"] == "none"
-    assert set(values["components"].values()) == {False}
-    assert all(not value for value in values["images"].values())
+    assert values["profile"] == "streaming"
+    assert {k for k, v in values["components"].items() if v} == {
+        "kafka",
+        "flink",
+        "redis",
+        "materializer",
+        "producer",
+        "inference",
+    }
+    assert all("@sha256:" in value for value in values["images"].values())
     assert all(not value for value in values["workloadIdentity"].values())
 
 
@@ -116,7 +123,7 @@ def test_gitops_contract_rejects_workload_activation_without_image_identity():
     project, application = documents()
     changed = deepcopy(application)
     values = yaml.safe_load(changed["spec"]["source"]["helm"]["values"])
-    values["components"]["kafka"] = True
+    values["images"]["kafka"] = ""
     changed["spec"]["source"]["helm"]["values"] = yaml.safe_dump(values)
     assert any(
         "blocked workload" in error or "image identities" in error
@@ -132,3 +139,29 @@ def test_repository_credentials_are_required_but_not_committed():
         == "external-secret-required"
     )
     assert all(item["kind"] != "Secret" for item in (project, application))
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda values: values["components"].update(spark=True),
+        lambda values: values["images"].update(
+            application="ghcr.io/nhatminh06/liquiditygraph-inference:latest"
+        ),
+        lambda values: values["app"].update(modelSha256="0" * 64),
+        lambda values: values.update(storageClass="other-storage"),
+    ],
+    ids=("unqualified-component", "mutable-image", "changed-model", "changed-storage"),
+)
+def test_gitops_rejects_changes_to_qualified_runtime(mutation):
+    project, application = documents()
+    values = yaml.safe_load(application["spec"]["source"]["helm"]["values"])
+    mutation(values)
+    application["spec"]["source"]["helm"]["values"] = yaml.safe_dump(values)
+    assert validate_application_contract(project, application)
+
+
+def test_gitops_preserves_existing_helm_release_identity():
+    project, application = documents()
+    application["spec"]["source"]["helm"]["releaseName"] = "other-release"
+    assert validate_application_contract(project, application)
