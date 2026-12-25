@@ -111,6 +111,8 @@ spec:
     metadata:
       labels: {{- include "lg.selector" (dict "Release" .Release "component" "inference") | nindent 8 }}
     spec:
+      imagePullSecrets:
+        - name: ghcr-pull
       serviceAccountName: {{ .Release.Name }}-inference
       automountServiceAccountToken: false
       securityContext: {runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001}

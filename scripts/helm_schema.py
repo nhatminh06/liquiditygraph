@@ -79,7 +79,7 @@ def main() -> None:
             "--set",
             "components.materializer=true",
             "--set",
-            "components.inference=true",
+            "components.inference=false",
             "--set",
             "components.producer=true",
             "--set",

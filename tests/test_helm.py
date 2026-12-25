@@ -52,7 +52,7 @@ def test_unqualified_and_incomplete_activation_fails_closed():
         )
         assert result.returncode != 0
         assert "blocked" in result.stderr
-    for component in ("materializer", "inference", "producer"):
+    for component in ("materializer", "producer"):
         result = render(
             *set_value("profile", "streaming"),
             *set_value(f"components.{component}", "true"),
@@ -167,14 +167,13 @@ def test_application_workloads_are_gated_and_private():
         *set_value("components.redis", "true"),
         *set_value("redis.secretName", "redis-config"),
     )
-    for component in ("materializer", "inference", "producer"):
+    for component in ("materializer", "producer"):
         assert (
             render(*base, *set_value(f"components.{component}", "true")).returncode != 0
         )
     result = render(
         *base,
         *set_value("components.materializer", "true"),
-        *set_value("components.inference", "true"),
         *set_value("components.producer", "true"),
         *set_value("app.materializerSecretName", "materializer-client"),
         *set_value("app.inferenceSecretName", "inference-client"),
@@ -187,13 +186,11 @@ def test_application_workloads_are_gated_and_private():
     workloads = [d for d in docs if d["kind"] in {"Deployment", "Job"}]
     assert {d["metadata"]["name"] for d in workloads} >= {
         "lg-materializer",
-        "lg-inference",
         "lg-producer",
     }
     for workload in workloads:
         if workload["metadata"]["name"] not in {
             "lg-materializer",
-            "lg-inference",
             "lg-producer",
         }:
             continue
@@ -209,7 +206,7 @@ def test_application_workloads_are_gated_and_private():
 @pytest.mark.skipif(not shutil.which("helm"), reason="Helm is not installed")
 def test_direct_inference_has_namespace_network_policy():
     result = render(
-        *set_value("profile", "streaming"),
+        *set_value("profile", "inference"),
         *set_value("components.inference", "true"),
         *set_value("images.application", IMAGE),
         *set_value("app.modelSha256", "a" * 64),
@@ -218,6 +215,17 @@ def test_direct_inference_has_namespace_network_policy():
     docs = [d for d in yaml.safe_load_all(result.stdout) if d]
     assert sum(d["kind"] == "NetworkPolicy" for d in docs) == 2
     assert not any(d["kind"] == "Secret" for d in docs)
+    pod = next(d for d in docs if d["kind"] == "Deployment")["spec"]["template"]["spec"]
+    assert pod["imagePullSecrets"] == [{"name": "ghcr-pull"}]
+    assert pod["containers"][0]["image"] == IMAGE
+    assert "LG_ONLINE_CONFIG" not in result.stdout
+    assert (
+        render(
+            *set_value("profile", "streaming"),
+            *set_value("components.inference", "true"),
+        ).returncode
+        != 0
+    )
 
 
 @pytest.mark.skipif(not shutil.which("helm"), reason="Helm is not installed")
@@ -240,7 +248,6 @@ def test_single_node_checkpoint_and_peak_memory_budget():
                 "flink",
                 "redis",
                 "materializer",
-                "inference",
                 "producer",
             )
             for x in set_value(f"components.{component}", "true")

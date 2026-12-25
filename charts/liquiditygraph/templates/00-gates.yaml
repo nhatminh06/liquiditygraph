@@ -3,7 +3,10 @@
   {{- if and $enabled (not (has $name (list "kafka" "flink" "redis" "materializer" "inference" "producer"))) -}}
     {{- fail (printf "%s is blocked: image, dependency and runtime qualification required" $name) -}}
   {{- end -}}
-  {{- if and $enabled (ne $v.profile "streaming") -}}
+  {{- if and $enabled (eq $name "inference") (ne $v.profile "inference") -}}
+    {{- fail "inference can only be activated in inference profile" -}}
+  {{- end -}}
+  {{- if and $enabled (ne $name "inference") (ne $v.profile "streaming") -}}
     {{- fail (printf "%s can only be activated in streaming profile" $name) -}}
   {{- end -}}
 {{- end -}}
