@@ -69,6 +69,51 @@ def main() -> None:
                 )
             ],
         ],
+        "application-enabled": [
+            "--set",
+            "components.kafka=true",
+            "--set",
+            "components.flink=true",
+            "--set",
+            "components.redis=true",
+            "--set",
+            "components.materializer=true",
+            "--set",
+            "components.inference=true",
+            "--set",
+            "components.producer=true",
+            "--set",
+            "storageClass=standard-rwo",
+            "--set",
+            "flink.localCheckpoint=true",
+            "--set",
+            "flink.simulations=trial",
+            "--set",
+            "redis.secretName=redis-auth",
+            "--set",
+            "app.materializerSecretName=materializer-client",
+            "--set",
+            "app.inferenceSecretName=inference-client",
+            "--set",
+            "app.modelSha256=" + "d" * 64,
+            "--set",
+            "app.simulation=trial",
+            "--set",
+            "app.start=2026-12-25T00:00:00Z",
+            *[
+                item
+                for component, letter in (
+                    ("kafka", "a"),
+                    ("flink", "b"),
+                    ("redis", "c"),
+                    ("application", "d"),
+                )
+                for item in (
+                    "--set",
+                    f"images.{component}=registry.example.invalid/{component}@sha256:{letter * 64}",
+                )
+            ],
+        ],
     }
     total = 0
     service_fixture = None
@@ -99,7 +144,7 @@ def main() -> None:
             close_objects(data)
             (strict_dir / schema).write_text(json.dumps(data))
         for profile, extra in fixtures.items():
-            active = "streaming" if profile == "streaming-enabled" else profile
+            active = "streaming" if profile.endswith("-enabled") else profile
             rendered = run(*render_args, "--set", f"profile={active}", *extra)
             docs = [d for d in yaml.safe_load_all(rendered) if d]
             for (api, kind), schema in KINDS.items():

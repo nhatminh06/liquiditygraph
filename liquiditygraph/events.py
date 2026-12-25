@@ -5,8 +5,8 @@ import json
 import re
 import sqlite3
 from contextlib import closing
-from dataclasses import asdict
-from datetime import UTC, datetime
+from dataclasses import asdict, replace
+from datetime import UTC, datetime, timedelta
 from time import monotonic
 
 from .finance import Transaction
@@ -131,6 +131,26 @@ def publish(client, topic, transactions, simulation_id, timeout=30, limit=100000
     if errors or remaining or len(delivered) != count:
         raise RuntimeError(f"delivery failed: {errors}; pending={remaining}")
     return delivered
+
+
+def publish_synthetic(client, topic, *, simulation_id, seed, count, start):
+    """Keep event IDs and bytes stable across bounded Job retries."""
+    from .generator import Config, generate
+
+    _identifier(simulation_id)
+    if type(count) is not int or not 1 <= count <= 10000:
+        raise ValueError("bounded synthetic trial required")
+    config = Config(5, count, seed, "pressure", start, 0.001, 100000, 100)
+    transactions = list(generate(config))
+    advance = replace(
+        transactions[-1],
+        event_id="watermark",
+        amount=1,
+        timestamp=start + timedelta(seconds=64),
+    )
+    return publish(
+        client, topic, [*transactions, advance], simulation_id, limit=count + 1
+    )
 
 
 def consume(client, topic, ledger, process, limit=10000, timeout=60):

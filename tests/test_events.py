@@ -83,6 +83,24 @@ def test_publish_reports_delivery_and_backpressure():
         events.publish(p, "transactions", [replace(EVENT, amount=1.5)], "s")
 
 
+def test_bounded_synthetic_retries_preserve_logical_identity():
+    first, retry = Producer(), Producer()
+    kwargs = {
+        "simulation_id": "trial",
+        "seed": 42,
+        "count": 10,
+        "start": datetime(2026, 1, 1, tzinfo=UTC),
+    }
+    assert len(events.publish_synthetic(first, "transactions", **kwargs)) == 11
+    assert len(events.publish_synthetic(retry, "transactions", **kwargs)) == 11
+    assert [(x[1]["key"], x[1]["value"]) for x in first.sent] == [
+        (x[1]["key"], x[1]["value"]) for x in retry.sent
+    ]
+    assert events.decode(first.sent[-1][1]["value"])[0].event_id == "watermark"
+    with pytest.raises(ValueError):
+        events.publish_synthetic(Producer(), "transactions", **{**kwargs, "count": 0})
+
+
 class Message:
     def __init__(self, payload, key=b"s:a", error=None):
         self.payload, self.k, self.err = payload, key, error

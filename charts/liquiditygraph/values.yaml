@@ -9,11 +9,13 @@ images:
   kafka: ""
   flink: ""
   redis: ""
+  application: ""
 components:
   kafka: false
   flink: false
   redis: false
   materializer: false
+  producer: false
   airflow: false
   mlflow: false
   inference: false
@@ -25,6 +27,15 @@ redis:
   configKey: redis.conf
 flink:
   simulations: ""
+  localCheckpoint: false
+app:
+  materializerSecretName: ""
+  inferenceSecretName: ""
+  modelSha256: ""
+  simulation: ""
+  start: ""
+  seed: 42
+  count: 1000
 mlLifecycle:
   airflowPostgresSecret: ""
   mlflowPostgresSecret: ""

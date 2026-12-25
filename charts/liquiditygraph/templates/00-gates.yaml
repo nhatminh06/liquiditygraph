@@ -1,6 +1,6 @@
 {{- $v := .Values -}}
 {{- range $name, $enabled := $v.components -}}
-  {{- if and $enabled (not (has $name (list "kafka" "flink" "redis"))) -}}
+  {{- if and $enabled (not (has $name (list "kafka" "flink" "redis" "materializer" "inference" "producer"))) -}}
     {{- fail (printf "%s is blocked: image, dependency and runtime qualification required" $name) -}}
   {{- end -}}
   {{- if and $enabled (ne $v.profile "streaming") -}}
@@ -20,9 +20,31 @@
 {{- end -}}
 {{- if $v.components.flink -}}
   {{- if not $v.components.kafka -}}{{ fail "Flink requires Kafka" }}{{ end -}}
-  {{- $_ := required "Flink requires a verified ReadWriteMany storage class" $v.flinkStorageClass -}}
+  {{- if not $v.flink.localCheckpoint -}}
+    {{- $_ := required "Flink requires a verified ReadWriteMany storage class" $v.flinkStorageClass -}}
+  {{- end -}}
   {{- $_ := required "Flink requires explicit bounded simulation IDs" $v.flink.simulations -}}
 {{- end -}}
 {{- if $v.components.redis -}}
   {{- $_ := required "Redis requires an existing external configuration Secret" $v.redis.secretName -}}
+{{- end -}}
+{{- if or $v.components.materializer $v.components.inference $v.components.producer -}}
+  {{- if not (regexMatch "^[^[:space:]]+@sha256:[a-f0-9]{64}$" $v.images.application) -}}
+    {{- fail "application requires a pullable registry image pinned by OCI manifest digest" -}}
+  {{- end -}}
+{{- end -}}
+{{- if $v.components.materializer -}}
+  {{- if or (not $v.components.kafka) (not $v.components.redis) -}}{{ fail "materializer requires Kafka and Redis" }}{{ end -}}
+  {{- $_ := required "materializer client Secret is required" $v.app.materializerSecretName -}}
+{{- end -}}
+{{- if $v.components.inference -}}
+  {{- if not (regexMatch "^[a-f0-9]{64}$" $v.app.modelSha256) -}}{{ fail "inference requires approved model SHA-256" }}{{ end -}}
+  {{- if $v.components.redis -}}
+    {{- $_ := required "inference client Secret is required for Redis" $v.app.inferenceSecretName -}}
+  {{- end -}}
+{{- end -}}
+{{- if $v.components.producer -}}
+  {{- if not $v.components.kafka -}}{{ fail "producer requires Kafka" }}{{ end -}}
+  {{- $_ := required "producer simulation is required" $v.app.simulation -}}
+  {{- $_ := required "producer fixed start time is required" $v.app.start -}}
 {{- end -}}

@@ -31,7 +31,6 @@ def test_profiles_render_empty_until_explicit_activation():
         "streaming",
         "ml-lifecycle",
         "historical-batch",
-        "inference",
     ):
         result = render(*set_value("profile", profile))
         assert result.returncode == 0, result.stderr
@@ -41,10 +40,8 @@ def test_profiles_render_empty_until_explicit_activation():
 @pytest.mark.skipif(not shutil.which("helm"), reason="Helm is not installed")
 def test_unqualified_and_incomplete_activation_fails_closed():
     for component in (
-        "materializer",
         "airflow",
         "mlflow",
-        "inference",
         "minio",
         "spark",
         "trino",
@@ -55,6 +52,13 @@ def test_unqualified_and_incomplete_activation_fails_closed():
         )
         assert result.returncode != 0
         assert "blocked" in result.stderr
+    for component in ("materializer", "inference", "producer"):
+        result = render(
+            *set_value("profile", "streaming"),
+            *set_value(f"components.{component}", "true"),
+        )
+        assert result.returncode != 0
+        assert "application requires" in result.stderr
     for values in (
         ("components.kafka", "true"),
         ("components.flink", "true"),
@@ -149,3 +153,113 @@ def test_streaming_contracts():
     assert "kind: Secret" not in text
     assert "LoadBalancer" not in text
     assert "password" not in text.lower()
+
+
+@pytest.mark.skipif(not shutil.which("helm"), reason="Helm is not installed")
+def test_application_workloads_are_gated_and_private():
+    base = (
+        *set_value("profile", "streaming"),
+        *set_value("storageClass", "standard"),
+        *set_value("images.kafka", IMAGE),
+        *set_value("images.redis", IMAGE),
+        *set_value("images.application", IMAGE),
+        *set_value("components.kafka", "true"),
+        *set_value("components.redis", "true"),
+        *set_value("redis.secretName", "redis-config"),
+    )
+    for component in ("materializer", "inference", "producer"):
+        assert (
+            render(*base, *set_value(f"components.{component}", "true")).returncode != 0
+        )
+    result = render(
+        *base,
+        *set_value("components.materializer", "true"),
+        *set_value("components.inference", "true"),
+        *set_value("components.producer", "true"),
+        *set_value("app.materializerSecretName", "materializer-client"),
+        *set_value("app.inferenceSecretName", "inference-client"),
+        *set_value("app.modelSha256", "a" * 64),
+        *set_value("app.simulation", "trial"),
+        *set_value("app.start", "2026-12-25T00:00:00Z"),
+    )
+    assert result.returncode == 0, result.stderr
+    docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+    workloads = [d for d in docs if d["kind"] in {"Deployment", "Job"}]
+    assert {d["metadata"]["name"] for d in workloads} >= {
+        "lg-materializer",
+        "lg-inference",
+        "lg-producer",
+    }
+    for workload in workloads:
+        if workload["metadata"]["name"] not in {
+            "lg-materializer",
+            "lg-inference",
+            "lg-producer",
+        }:
+            continue
+        pod = workload["spec"]["template"]["spec"]
+        assert pod["automountServiceAccountToken"] is False
+        assert all(
+            c["securityContext"]["readOnlyRootFilesystem"] for c in pod["containers"]
+        )
+        assert all(c["resources"]["limits"]["memory"] for c in pod["containers"])
+    assert "kind: Secret" not in result.stdout
+
+
+@pytest.mark.skipif(not shutil.which("helm"), reason="Helm is not installed")
+def test_direct_inference_has_namespace_network_policy():
+    result = render(
+        *set_value("profile", "streaming"),
+        *set_value("components.inference", "true"),
+        *set_value("images.application", IMAGE),
+        *set_value("app.modelSha256", "a" * 64),
+    )
+    assert result.returncode == 0, result.stderr
+    docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+    assert sum(d["kind"] == "NetworkPolicy" for d in docs) == 2
+    assert not any(d["kind"] == "Secret" for d in docs)
+
+
+@pytest.mark.skipif(not shutil.which("helm"), reason="Helm is not installed")
+def test_single_node_checkpoint_and_peak_memory_budget():
+    values = (
+        *set_value("profile", "streaming"),
+        *set_value("storageClass", "standard"),
+        *set_value("flink.localCheckpoint", "true"),
+        *set_value("flink.simulations", "trial"),
+        *set_value("redis.secretName", "redis-config"),
+        *set_value("app.materializerSecretName", "materializer-client"),
+        *set_value("app.inferenceSecretName", "inference-client"),
+        *set_value("app.modelSha256", "a" * 64),
+        *set_value("app.simulation", "trial"),
+        *set_value("app.start", "2026-12-25T00:00:00Z"),
+        *(
+            x
+            for component in (
+                "kafka",
+                "flink",
+                "redis",
+                "materializer",
+                "inference",
+                "producer",
+            )
+            for x in set_value(f"components.{component}", "true")
+        ),
+        *(
+            x
+            for image in ("kafka", "flink", "redis", "application")
+            for x in set_value(f"images.{image}", IMAGE)
+        ),
+    )
+    result = render(*values)
+    assert result.returncode == 0, result.stderr
+    docs = [d for d in yaml.safe_load_all(result.stdout) if d]
+    claim = next(d for d in docs if d["kind"] == "PersistentVolumeClaim")
+    assert claim["spec"]["accessModes"] == ["ReadWriteOnce"]
+    workloads = [d for d in docs if d["kind"] in {"Deployment", "StatefulSet", "Job"}]
+    total = 0
+    for workload in workloads:
+        for container in workload["spec"]["template"]["spec"]["containers"]:
+            memory = container["resources"]["limits"]["memory"]
+            total += int(memory[:-2]) * (1024 if memory.endswith("Gi") else 1)
+    assert total <= 7 * 1024

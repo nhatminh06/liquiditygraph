@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import redis
+from confluent_kafka import KafkaException
 from redis.backoff import NoBackoff
 from redis.retry import Retry
 
@@ -274,6 +275,70 @@ def materialize(client, topic, stores, limit=10000, timeout=60, stop=None):
     finally:
         client.close()
     return result
+
+
+def run_materializer(
+    consumer_factory,
+    topic,
+    store,
+    *,
+    batches=None,
+    seconds=60,
+    max_failures=3,
+    stop=None,
+    report=None,
+):
+    """Restart bounded consumer sessions without acknowledging failed writes."""
+    if batches is not None and batches < 1 or not 1 <= max_failures <= 10:
+        raise ValueError("bounded materializer required")
+    totals = {
+        key: 0
+        for key in (
+            "received",
+            "applied",
+            "duplicate",
+            "older",
+            "conflict",
+            "stale",
+            "future",
+            "invalid",
+        )
+    }
+    failures = 0
+    completed = 0
+    while (batches is None or completed < batches) and not (stop and stop.is_set()):
+        try:
+            result = materialize(
+                consumer_factory(),
+                topic,
+                {store.simulation_id: store},
+                timeout=seconds,
+                stop=stop,
+            )
+        except (RuntimeError, redis.RedisError, KafkaException) as exc:
+            failures += 1
+            if report:
+                report(None, failures)
+            if failures >= max_failures:
+                raise
+            LOG.warning(
+                json.dumps(
+                    {
+                        "event": "materializer_retry",
+                        "failure": failures,
+                        "reason": type(exc).__name__,
+                    }
+                )
+            )
+            time.sleep(min(0.1 * failures, 1))
+            continue
+        failures = 0
+        completed += 1
+        for key, value in result.items():
+            totals[key] += value
+        if report:
+            report(result, 0)
+    return totals
 
 
 if __name__ == "__main__":

@@ -29,8 +29,8 @@ metadata:
   name: {{ .Release.Name }}-flink-state
   labels: {{- include "lg.labels" . | nindent 4 }}
 spec:
-  accessModes: [ReadWriteMany]
-  storageClassName: {{ .Values.flinkStorageClass | quote }}
+  accessModes: [{{ if .Values.flink.localCheckpoint }}ReadWriteOnce{{ else }}ReadWriteMany{{ end }}]
+  storageClassName: {{ if .Values.flink.localCheckpoint }}{{ .Values.storageClass | quote }}{{ else }}{{ .Values.flinkStorageClass | quote }}{{ end }}
   resources:
     requests: {storage: 5Gi}
 ---
@@ -82,10 +82,10 @@ spec:
             failureThreshold: 30
             periodSeconds: 5
           resources:
-            requests: {cpu: 250m, memory: {{ if eq $role "jm" }}1Gi{{ else }}2Gi{{ end }}}
+            requests: {cpu: 250m, memory: {{ if eq $role "jm" }}768Mi{{ else }}1536Mi{{ end }}}
             limits:
               cpu: "1"
-              memory: {{ if eq $role "jm" }}1536Mi{{ else }}2560Mi{{ end }}
+              memory: {{ if eq $role "jm" }}1Gi{{ else }}2Gi{{ end }}
               ephemeral-storage: 512Mi
           volumeMounts:
             - {name: state, mountPath: /state}
@@ -136,10 +136,10 @@ spec:
           securityContext:
             {{- include "lg.security" . | nindent 12 }}
           resources:
-            requests: {cpu: 100m, memory: 512Mi}
+            requests: {cpu: 100m, memory: 256Mi}
             limits:
               cpu: 500m
-              memory: 1Gi
+              memory: 512Mi
               ephemeral-storage: 256Mi
           volumeMounts:
             - {name: state, mountPath: /state}

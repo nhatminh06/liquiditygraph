@@ -14,5 +14,5 @@ COPY .build/model /app/model
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* \
     && python -m pip uninstall -y pip
 USER 10001:10001
-EXPOSE 8000
+EXPOSE 8000 8082
 CMD ["python", "-m", "uvicorn", "liquiditygraph.api:app_factory", "--factory", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

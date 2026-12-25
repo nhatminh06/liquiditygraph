@@ -323,15 +323,26 @@ def create_app(
     def health():
         return {"status": "alive"}
 
-    @app.get("/readyz")
-    def readiness():
+    def model_ready():
         if state["payload"] is None:
             raise HTTPException(503, "model_unavailable")
+
+    @app.get("/readyz")
+    def readiness():
+        model_ready()
+        if feature_store is not None:
+            from redis.exceptions import RedisError
+
+            try:
+                if not feature_store.client.ping():
+                    raise HTTPException(503, "features_unavailable")
+            except RedisError:
+                raise HTTPException(503, "features_unavailable") from None
         return {"status": "ready"}
 
     @app.get("/v1/model")
     def metadata():
-        readiness()
+        model_ready()
         return {
             "schema_version": 1,
             "model": model_name,
@@ -363,7 +374,7 @@ def create_app(
 
     @app.post("/v1/predict", response_model=Prediction)
     async def predict(body: PredictionRequest, request: Request):
-        readiness()
+        model_ready()
         request.state.batch_size = 1
         return (
             await run_in_threadpool(infer, [body.features], request.state.request_id)
@@ -371,7 +382,7 @@ def create_app(
 
     @app.post("/v1/predict/batch", response_model=BatchPrediction)
     async def batch(body: BatchRequest, request: Request):
-        readiness()
+        model_ready()
         if len(body.rows) > max_batch:
             raise HTTPException(413, "batch_too_large")
         request.state.batch_size = len(body.rows)
@@ -384,7 +395,7 @@ def create_app(
 
     @app.post("/v1/predict/institution", response_model=InstitutionPrediction)
     async def institution(body: InstitutionRequest, request: Request):
-        readiness()
+        model_ready()
         if feature_store is None:
             raise HTTPException(503, "features_unavailable")
         from redis.exceptions import RedisError
@@ -436,6 +447,9 @@ def app_factory():
                 / "bundle.json"
             ).read_text()
         )
+        expected = os.environ.get("LG_EXPECTED_MODEL_SHA256")
+        if expected and identity.get("sha256") != expected:
+            raise ValueError("approved model identity mismatch")
         return create_app(
             "bundle",
             identity["model"],

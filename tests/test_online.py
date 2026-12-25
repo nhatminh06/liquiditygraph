@@ -138,3 +138,60 @@ def test_secret_config_requires_private_permissions(tmp_path):
     config.chmod(0o600)
     store = online.from_config(config)
     store.close()
+
+
+def test_materializer_restarts_bounded_batches_and_keeps_offsets_on_failure():
+    raw = json.dumps(snapshot()).encode()
+    store = SimpleNamespace(simulation_id="s", put=lambda _: "applied")
+    consumers = [Consumer([raw]), Consumer([raw])]
+    created = consumers.copy()
+    stats = online.run_materializer(
+        lambda: consumers.pop(0), "features", store, batches=2, seconds=0.01
+    )
+    assert stats["received"] == 2 and stats["applied"] == 2
+    assert all(c.closed and c.commits == 1 for c in created)
+
+
+def test_materializer_stops_after_bounded_transport_failures():
+    class Broken(Consumer):
+        def poll(self, timeout):
+            raise RuntimeError("broker unavailable")
+
+    attempts = []
+
+    def factory():
+        attempts.append(1)
+        return Broken([])
+
+    with pytest.raises(RuntimeError, match="broker unavailable"):
+        online.run_materializer(
+            factory,
+            "features",
+            SimpleNamespace(simulation_id="s"),
+            batches=4,
+            max_failures=3,
+        )
+    assert len(attempts) == 3
+
+
+def test_materializer_retries_native_kafka_transport_exception():
+    from confluent_kafka import KafkaError, KafkaException
+
+    class Broken(Consumer):
+        def poll(self, timeout):
+            raise KafkaException(KafkaError(KafkaError._TRANSPORT, "unavailable"))
+
+    attempts = []
+
+    def factory():
+        attempts.append(1)
+        return Broken([])
+
+    with pytest.raises(KafkaException):
+        online.run_materializer(
+            factory,
+            "features",
+            SimpleNamespace(simulation_id="s"),
+            max_failures=2,
+        )
+    assert len(attempts) == 2

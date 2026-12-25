@@ -289,3 +289,38 @@ def test_institution_endpoint_reuses_backend_and_has_explicit_errors(serving, tm
             ).status_code
             == 422
         )
+
+
+def test_bundle_factory_rejects_unapproved_model_identity(tmp_path, monkeypatch):
+    import json
+
+    from liquiditygraph import api
+
+    (tmp_path / "bundle.json").write_text(
+        json.dumps(
+            {"model": "liquiditygraph-logistic", "version": "1", "sha256": "a" * 64}
+        )
+    )
+    monkeypatch.setenv("LG_REGISTRY", "bundle")
+    monkeypatch.setenv("LG_DOWNLOAD", str(tmp_path))
+    monkeypatch.setenv("LG_EXPECTED_MODEL_SHA256", "b" * 64)
+    with pytest.raises(ValueError, match="approved model"):
+        api.app_factory()
+
+
+def test_online_readiness_requires_redis_connection():
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from liquiditygraph.api import create_app
+
+    store = SimpleNamespace(client=SimpleNamespace(ping=lambda: False))
+    app = create_app(
+        "bundle", "liquiditygraph-logistic", "1", "/tmp", feature_store=store
+    )
+    app.state.serving["payload"] = object()
+    readiness = next(route.endpoint for route in app.routes if route.path == "/readyz")
+    with pytest.raises(HTTPException) as error:
+        readiness()
+    assert error.value.status_code == 503
