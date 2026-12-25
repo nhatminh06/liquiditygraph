@@ -55,7 +55,7 @@ def main() -> None:
             "--set",
             "redis.secretName=redis-auth",
             "--set",
-            "flink.simulations=trial1000",
+            "app.simulation=trial1000",
             *[
                 item
                 for component, letter in (
@@ -87,7 +87,7 @@ def main() -> None:
             "--set",
             "flink.localCheckpoint=true",
             "--set",
-            "flink.simulations=trial",
+            "app.simulation=trial",
             "--set",
             "redis.secretName=redis-auth",
             "--set",

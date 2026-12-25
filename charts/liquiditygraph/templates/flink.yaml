@@ -158,7 +158,7 @@ spec:
             - {{ .Release.Name }}-kafka:9092
             - online-transactions
             - online-features
-            - {{ .Values.flink.simulations | quote }}
+            - {{ .Values.app.simulation | quote }}
           securityContext:
             {{- include "lg.security" . | nindent 12 }}
           resources:

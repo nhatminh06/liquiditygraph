@@ -26,7 +26,6 @@ redis:
   secretName: ""
   configKey: redis.conf
 flink:
-  simulations: ""
   localCheckpoint: false
 app:
   onlineInference: true

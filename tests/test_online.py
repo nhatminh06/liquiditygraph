@@ -11,7 +11,7 @@ from liquiditygraph.features import features
 from liquiditygraph.ml import SCHEMA
 
 
-def snapshot():
+def snapshot(simulation="s"):
     row = features([], {"a": 1000}, datetime.now(UTC).replace(second=0, microsecond=0))[
         0
     ]
@@ -19,10 +19,10 @@ def snapshot():
     return {
         "schema_version": 1,
         "window_convention": "(t-window,t]",
-        "simulation_id": "s",
+        "simulation_id": simulation,
         "institution_id": "a",
         "prediction_timestamp": row["prediction_timestamp"],
-        "feature_id": f"s:a:{int(point.timestamp() * 1000)}",
+        "feature_id": f"{simulation}:a:{int(point.timestamp() * 1000)}",
         "available_liquidity": row["available_liquidity"],
         "utilization": row["utilization"],
         "provenance": "synthetic",
@@ -136,13 +136,66 @@ def test_secret_config_requires_private_permissions(tmp_path):
     with pytest.raises(ValueError, match="private"):
         online.from_config(config)
     config.chmod(0o600)
+    with pytest.raises(ValueError, match="simulation"):
+        online.from_config(config, expected_simulation="other")
     store = online.from_config(config)
     store.close()
 
 
-def test_materializer_restarts_bounded_batches_and_keeps_offsets_on_failure():
-    raw = json.dumps(snapshot()).encode()
-    store = SimpleNamespace(simulation_id="s", put=lambda _: "applied")
+def test_secret_config_accepts_explicit_second_simulation(tmp_path):
+    config = tmp_path / "connection.json"
+    config.write_text(
+        json.dumps(
+            {
+                "connection": {
+                    "host": "127.0.0.1",
+                    "port": 1,
+                    "username": "test",
+                    "password": "not-a-real-credential",
+                },
+                "simulation_id": "simulation-2",
+            }
+        )
+    )
+    config.chmod(0o600)
+    store = online.from_config(config, expected_simulation="simulation-2")
+    assert store.simulation_id == "simulation-2"
+    store.close()
+
+
+def test_simulation_namespaces_and_materializer_reject_cross_simulation_events():
+    writes = []
+
+    class Client:
+        def register_script(self, _):
+            return lambda **kwargs: writes.append(kwargs) or b"applied"
+
+    first = online.FeatureStore(Client(), "r4trial")
+    second = online.FeatureStore(Client(), "simulation-2")
+    assert first.key("a") != second.key("a")
+    assert second.put(json.dumps(snapshot("simulation-2")).encode()) == "applied"
+    assert writes[0]["keys"][0].startswith("lg:online:v1:simulation-2:")
+    assert json.loads(writes[0]["args"][2])["simulation_id"] == "simulation-2"
+    with pytest.raises(ValueError, match="simulation"):
+        first.put(json.dumps(snapshot("simulation-2")).encode())
+    raw = json.dumps(snapshot("simulation-2")).encode()
+    consumer = Consumer([raw])
+    result = online.materialize(
+        consumer,
+        "features",
+        {"r4trial": first},
+        limit=1,
+    )
+    assert result["invalid"] == 1 and result["applied"] == 0
+    assert consumer.commits == 1
+
+
+@pytest.mark.parametrize("simulation", ["r4trial", "simulation-2"])
+def test_materializer_restarts_bounded_batches_and_keeps_offsets_on_failure(
+    simulation,
+):
+    raw = json.dumps(snapshot(simulation)).encode()
+    store = SimpleNamespace(simulation_id=simulation, put=lambda _: "applied")
     consumers = [Consumer([raw]), Consumer([raw])]
     created = consumers.copy()
     stats = online.run_materializer(

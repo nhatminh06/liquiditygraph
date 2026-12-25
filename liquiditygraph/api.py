@@ -439,7 +439,10 @@ def app_factory():
     if os.environ.get("LG_ONLINE_CONFIG"):
         from .online import from_config
 
-        online_store = from_config(os.environ["LG_ONLINE_CONFIG"])
+        online_store = from_config(
+            os.environ["LG_ONLINE_CONFIG"],
+            expected_simulation=os.environ.get("LG_SIMULATION_ID"),
+        )
     if os.environ.get("LG_REGISTRY") == "bundle":
         identity = json.loads(
             (

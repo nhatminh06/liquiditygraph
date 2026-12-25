@@ -208,13 +208,18 @@ class FeatureStore:
         self.client.connection_pool.disconnect()
 
 
-def from_config(path):
+def from_config(path, expected_simulation=None):
     path = Path(path)
     if path.stat().st_mode & 0o077:
         raise ValueError("private secret config required")
     config = json.loads(path.read_text())
+    simulation_id = config.get("simulation_id") if isinstance(config, dict) else None
+    if expected_simulation is not None:
+        _identifier(expected_simulation)
+        if simulation_id != expected_simulation:
+            raise ValueError("simulation identity mismatch")
     client = connect(**config["connection"])
-    return FeatureStore(client, config["simulation_id"], **config.get("policy", {}))
+    return FeatureStore(client, simulation_id, **config.get("policy", {}))
 
 
 def materialize(client, topic, stores, limit=10000, timeout=60, stop=None):

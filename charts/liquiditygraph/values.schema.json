@@ -17,11 +17,11 @@
       "spark": {"type": "boolean"}, "trino": {"type": "boolean"}
     }},
     "redis": {"type": "object", "properties": {"secretName": {"type": "string"}, "configKey": {"type": "string"}}},
-    "flink": {"type": "object", "properties": {"simulations": {"type": "string"}, "localCheckpoint": {"type": "boolean"}}},
+    "flink": {"type": "object", "additionalProperties": false, "properties": {"localCheckpoint": {"type": "boolean"}}},
     "app": {"type": "object", "properties": {
       "onlineInference": {"type": "boolean"},
       "materializerSecretName": {"type": "string"}, "inferenceSecretName": {"type": "string"},
-      "modelSha256": {"type": "string"}, "simulation": {"type": "string"},
+      "modelSha256": {"type": "string"}, "simulation": {"type": "string", "pattern": "^([A-Za-z0-9_-]{1,128})?$"},
       "start": {"type": "string"}, "seed": {"type": "integer"},
       "count": {"type": "integer", "minimum": 1, "maximum": 10000}
     }},

@@ -226,11 +226,11 @@ def test_institution_endpoint_reuses_backend_and_has_explicit_errors(serving, tm
     root, identity, features, _report = serving
     snapshot = {
         "features": features,
-        "feature_id": "s:a:1",
+        "feature_id": "simulation-2:a:1",
         "feature_timestamp": "2026-01-01T00:00:00Z",
         "materialized_timestamp": "2026-01-01T00:00:01Z",
         "feature_age_seconds": 1.0,
-        "simulation_id": "s",
+        "simulation_id": "simulation-2",
         "expires_at": "2026-01-01T00:10:00Z",
     }
     store = SimpleNamespace(get=lambda bank: snapshot, close=lambda: None)
@@ -253,6 +253,7 @@ def test_institution_endpoint_reuses_backend_and_has_explicit_errors(serving, tm
             and online.json()["probability"] == direct.json()["probability"]
         )
         assert online.json()["feature_timestamp"] == snapshot["feature_timestamp"]
+        assert online.json()["simulation_id"] == "simulation-2"
         for code, status in [
             ("features_missing", 404),
             ("features_stale", 409),

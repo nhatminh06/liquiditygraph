@@ -1,5 +1,6 @@
 """Offline process and topic contracts; broker and HTTP runtime require opt-in tests."""
 
+import json
 import os
 from types import SimpleNamespace
 
@@ -52,10 +53,29 @@ def test_materializer_readiness_fails_when_redis_is_unavailable():
 
 def test_secret_is_staged_as_private_file(tmp_path):
     source, target = tmp_path / "source", tmp_path / "target"
-    source.write_text('{"connection":{}}')
+    source.write_text('{"simulation_id":"r4trial","connection":{}}')
     source.chmod(0o440)
-    deploy.stage_config(source, target)
+    deploy.stage_config(source, target, expected_simulation="r4trial")
     assert target.read_bytes() == source.read_bytes()
     assert os.stat(target).st_mode & 0o777 == 0o600
     with pytest.raises(FileExistsError):
-        deploy.stage_config(source, target)
+        deploy.stage_config(source, target, expected_simulation="r4trial")
+
+
+@pytest.mark.parametrize("simulation", ["", "*", "a/b", "a,b", "x" * 129])
+def test_secret_staging_rejects_malformed_simulation(tmp_path, simulation):
+    source, target = tmp_path / "source", tmp_path / "target"
+    source.write_text(json.dumps({"simulation_id": simulation, "connection": {}}))
+    source.chmod(0o440)
+    with pytest.raises(ValueError, match="simulation"):
+        deploy.stage_config(source, target, expected_simulation="r4trial")
+    assert not target.exists()
+
+
+def test_secret_staging_rejects_cross_simulation_config(tmp_path):
+    source, target = tmp_path / "source", tmp_path / "target"
+    source.write_text('{"simulation_id":"other-sim","connection":{}}')
+    source.chmod(0o440)
+    with pytest.raises(ValueError, match="simulation"):
+        deploy.stage_config(source, target, expected_simulation="r4trial")
+    assert not target.exists()
