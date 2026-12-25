@@ -20,6 +20,10 @@ check:
 helm-schema:
 	.venv/bin/python scripts/helm_schema.py
 
+.PHONY: argocd-schema
+argocd-schema:
+	UV_CACHE_DIR="$(CURDIR)/.build/uv-cache" uv run --locked python scripts/argocd_schema.py
+
 .PHONY: notebooks
 notebooks:
 	uv run --locked python -c 'from liquiditygraph.lifecycle import execute_notebooks; execute_notebooks()'

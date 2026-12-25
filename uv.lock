@@ -1498,8 +1498,10 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "httpx" },
+    { name = "jsonschema" },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "pyyaml" },
     { name = "ruff" },
 ]
 inference = [
@@ -1540,8 +1542,10 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "httpx", specifier = ">=0.29.0" },
+    { name = "jsonschema", specifier = "==4.26.0" },
     { name = "pytest", specifier = ">=8,<10" },
     { name = "pytest-cov", specifier = ">=6,<8" },
+    { name = "pyyaml", specifier = "==6.0.5" },
     { name = "ruff", specifier = ">=0.14,<1" },
 ]
 inference = [

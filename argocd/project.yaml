@@ -1,0 +1,29 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: liquiditygraph
+  namespace: argocd
+spec:
+  description: Restricted, manually promoted LiquidityGraph Helm application
+  sourceRepos:
+    - https://github.com/nhatminh06/liquiditygraph.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: liquiditygraph
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: ServiceAccount
+    - group: ""
+      kind: PersistentVolumeClaim
+    - group: apps
+      kind: Deployment
+    - group: apps
+      kind: StatefulSet
+    - group: batch
+      kind: Job
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+  roles: []

@@ -1,0 +1,45 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: liquiditygraph
+  namespace: argocd
+  annotations:
+    liquiditygraph.io/approved-revision: ef7b69aef95935a43021a74339720fac04b3b96c
+    liquiditygraph.io/repository-auth: external-secret-required
+spec:
+  project: liquiditygraph
+  source:
+    repoURL: https://github.com/nhatminh06/liquiditygraph.git
+    path: charts/liquiditygraph
+    targetRevision: ef7b69aef95935a43021a74339720fac04b3b96c
+    helm:
+      releaseName: liquiditygraph
+      values: |
+        profile: none
+        components:
+          kafka: false
+          flink: false
+          redis: false
+          materializer: false
+          airflow: false
+          mlflow: false
+          inference: false
+          minio: false
+          spark: false
+          trino: false
+        images:
+          kafka: ""
+          flink: ""
+          redis: ""
+        workloadIdentity:
+          kafka: ""
+          flink: ""
+          redis: ""
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: liquiditygraph
+  syncPolicy:
+    syncOptions:
+      - Prune=false
+      - CreateNamespace=false
+      - FailOnSharedResource=true
