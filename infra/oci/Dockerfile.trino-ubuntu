@@ -1,0 +1,11 @@
+FROM liquiditygraph-trino:484-delta@sha256:d7bca43a9d9e2c74b8005e4bceb8a8d00ec25900f96c14d91cb1797f3dc12ac1 AS distribution
+FROM docker.io/library/eclipse-temurin@sha256:e1f573688f5faf6da5726c0edc3a52bfd8b160f512532ba3aa5a37a79d5c9ffb
+USER root
+RUN useradd -u 10001 -m trino && mkdir -p /data/trino && chown 10001:10001 /data/trino
+COPY --from=distribution /usr/lib/trino /usr/lib/trino
+COPY --from=distribution /etc/trino /etc/trino
+RUN rm -rf /usr/lib/trino/plugin/kafka-event-listener && test -d /usr/lib/trino/plugin/delta-lake
+ENV HOME=/tmp CATALOG_MANAGEMENT=static
+USER 10001
+EXPOSE 8080
+CMD ["/usr/lib/trino/bin/launcher", "run", "--etc-dir", "/etc/trino"]
