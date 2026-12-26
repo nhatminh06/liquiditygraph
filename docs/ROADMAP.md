@@ -29,7 +29,7 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 | I | Centralized logging | M4 | Correlated logs in Loki | OCI prediction log retrieved by request ID; trace ID matched Tempo |
 | I | FastAPI preprocessing and postprocessing | M1 | API contract test covers both | Planned |
 | I | Horizontal Pod Autoscaling | M4 | Load test records replica change | Planned |
-| I | KServe scale-to-zero | M5 | Idle zero and cold-start trace | BLOCKED: controller HIGH and CVE-2026-77524 exceptions are approved, but required cert-manager, Knative Serving and kube-rbac-proxy images have unresolved CRITICAL findings. |
+| I | KServe scale-to-zero | M5 | Idle zero and cold-start trace | BLOCKED_PENDING_APPROVAL: newer official cert-manager/Knative Serving/Kourier/kube-rbac-proxy candidates remove the previously identified CRITICALs. Eight exact support-image digests still have HIGH findings awaiting owner approval; no KServe components were installed. Existing controller exceptions remain digest-scoped. |
 | I | NGINX authentication | M4 | Unauthorized request denied | OCI private gateway returned 401 unauthorized and 200 authorized prediction |
 | I | Kubernetes infrastructure as code | M4 | Reproducible cluster manifests | Planned |
 | I | MLflow and DVC versioning | M1 | Model and data revision linked | Planned |
@@ -38,7 +38,7 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 | I | Cloud Kubernetes deployment | M7 | GKE acceptance run | Planned |
 | I | Notebook-based EDA, preprocessing, modeling and deployment preparation | M1 | Four reproducible notebooks or clearly separated sections | Planned |
 | I | GitHub feature branches, pull requests and documentation | M4 | Reviewed PR and updated docs | Planned |
-| II | Genuine MinIO | M2 | Provenance and persistence test | BLOCKED: AIStor Free license is unavailable; its 19 HIGH findings also need exact-digest approval before deployment. |
+| II | Genuine MinIO | M2 | Provenance and persistence test | BLOCKED: owner has no AIStor Free license path available; the existing 19-HIGH candidate approval and license prerequisites remain unresolved. |
 | II | Trino | M2 | Query Delta table | OCI bounded runtime PASS: approved Trino484 queried Spark-generated Delta tables; counts, distinct IDs, integer amount totals and schema matched independent references. |
 | II | Delta Lake | M2 | Read/write and schema test | OCI runtime PASS: 10,000 synthetic rows, schema and integer-cent total verified; two fresh-pod readbacks and clean exits passed (Deltalake 1.2.1 / PyArrow 27.0.0). |
 | II | Spark batch processing | M2 | Deterministic batch output | OCI bounded runtime PASS: Spark4.1.4/Delta4.3.0 processed268,435,719 physical bytes across two existing partitions, producing1,091,693 unique transactions with independent amount-total parity. Full100GiB processing remains unqualified. |
@@ -50,7 +50,7 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 | II | Dataset exceeding 100 GB | M8 | Cloud dataset inventory >100 GB and query evidence | OCI Object Storage generation PASS: 107,374,182,613 physical bytes (100 GiB), 800 objects and 436,677,643 records; remote inventory and final partition readback verified. Bounded Spark/Trino processing passed for268,435,719 bytes; processing/querying the entire100GiB remains unqualified. |
 | II | README and complete workflow demonstration video | M10 | README and recorded end-to-end demo | Planned |
 | III | API serving | M1 | Contract and response test | Planned |
-| III | KServe | M5 | Inference deployment evidence | BLOCKED: same controller security gate as Module I KServe. |
+| III | KServe | M5 | Inference deployment evidence | BLOCKED_PENDING_APPROVAL: official patched support-image candidates have no CRITICALs but have exact-digest HIGH findings pending owner approval; no deployment or inference acceptance claimed. |
 | III | Kubeflow Pipelines | M5 | Pipeline run and artifact lineage | BLOCKED: KFP 2.18.3 API server has 27 unique HIGH and 1 CRITICAL; no exception approved. |
 | III | Knative Eventing-based logging | M5 | Event trace to log sink | OCI functional acceptance PASS: private Eventing 1.24.1 core and InMemoryChannel delivered a CloudEvent; receiver logged its exact ID and type. Delivery is best-effort and does not qualify anomaly integration. |
 | III | Knative-based real-time anomaly detection | M5 | Event-to-alert test | OCI integration PASS: five preserved Kafka anomaly decisions delivered through the private InMemoryChannel; event IDs and canonical decision payload hashes matched receiver logs. Best-effort delivery only. |
