@@ -29,7 +29,7 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 | I | Centralized logging | M4 | Correlated logs in Loki | OCI prediction log retrieved by request ID; trace ID matched Tempo |
 | I | FastAPI preprocessing and postprocessing | M1 | API contract test covers both | Planned |
 | I | Horizontal Pod Autoscaling | M4 | Load test records replica change | Planned |
-| I | KServe scale-to-zero | M5 | Idle zero and cold-start trace | Planned |
+| I | KServe scale-to-zero | M5 | Idle zero and cold-start trace | BLOCKED: KServe 0.21 controller has 19 unique HIGH and 1 CRITICAL; the approved exception covers only the CRITICAL. No stable patched controller verified. |
 | I | NGINX authentication | M4 | Unauthorized request denied | OCI private gateway returned 401 unauthorized and 200 authorized prediction |
 | I | Kubernetes infrastructure as code | M4 | Reproducible cluster manifests | Planned |
 | I | MLflow and DVC versioning | M1 | Model and data revision linked | Planned |
@@ -38,10 +38,10 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 | I | Cloud Kubernetes deployment | M7 | GKE acceptance run | Planned |
 | I | Notebook-based EDA, preprocessing, modeling and deployment preparation | M1 | Four reproducible notebooks or clearly separated sections | Planned |
 | I | GitHub feature branches, pull requests and documentation | M4 | Reviewed PR and updated docs | Planned |
-| II | Genuine MinIO | M2 | Provenance and persistence test | Planned |
-| II | Trino | M2 | Query Delta table | Planned |
+| II | Genuine MinIO | M2 | Provenance and persistence test | BLOCKED: Community repository is archived; AIStor candidate has 19 unique HIGH, and no AIStor Free license is available. |
+| II | Trino | M2 | Query Delta table | BLOCKED: Trino 484 AMD64 image has 24 unique HIGH and 2 CRITICAL; OS vulnerabilities were not detected by this scan. |
 | II | Delta Lake | M2 | Read/write and schema test | Planned |
-| II | Spark batch processing | M2 | Deterministic batch output | Contracts/adapter implemented; runtime blocked by security qualification |
+| II | Spark batch processing | M2 | Deterministic batch output | BLOCKED: Apache Spark 4.3.0 AMD64 image has 983 unique HIGH and 59 CRITICAL. |
 | II | Kafka or qualifying broker | M3 | Replayable event log | Planned |
 | II | Flink streaming with window processing | M3 | Late-event window test | Planned |
 | II | Airflow orchestration | M2 (local execution at M3.3) | DAG retry evidence | M3.3 local PASS; blocked M2 integrations remain deferred |
@@ -50,9 +50,9 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 | II | Dataset exceeding 100 GB | M8 | Cloud dataset inventory >100 GB and query evidence | OCI Object Storage generation PASS: 107,374,182,613 physical bytes (100 GiB), 800 objects and 436,677,643 records; remote inventory and final partition readback verified. Spark/query evidence remains pending. |
 | II | README and complete workflow demonstration video | M10 | README and recorded end-to-end demo | Planned |
 | III | API serving | M1 | Contract and response test | Planned |
-| III | KServe | M5 | Inference deployment evidence | Planned |
-| III | Kubeflow Pipelines | M5 | Pipeline run and artifact lineage | Planned |
-| III | Knative Eventing-based logging | M5 | Event trace to log sink | Planned |
+| III | KServe | M5 | Inference deployment evidence | BLOCKED: same controller security gate as Module I KServe. |
+| III | Kubeflow Pipelines | M5 | Pipeline run and artifact lineage | BLOCKED: KFP 2.18.3 API server has 27 unique HIGH and 1 CRITICAL; no exception approved. |
+| III | Knative Eventing-based logging | M5 | Event trace to log sink | BLOCKED: Knative Eventing 1.24.1 controller has 6 unique HIGH, including one with no fixed version; no exception approved. |
 | III | Knative-based real-time anomaly detection | M5 | Event-to-alert test | Planned |
 | III | GKE deployment | M7 | Cloud cluster qualification log | Planned |
 | III | Cloud object storage for model artifacts | M7 | GCS object checksum and access test | Planned |
