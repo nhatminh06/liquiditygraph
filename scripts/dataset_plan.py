@@ -53,6 +53,59 @@ def plan(target_bytes: int, row_bytes: int, partition_rows: int, output: Path):
     }
 
 
+def single_copy_plan(
+    target_bytes: int,
+    row_bytes: int,
+    partition_rows: int,
+    scratch_bytes: int,
+    metadata_bytes: int,
+    reserve_bytes: int,
+    available_bytes: int,
+):
+    """Budget a partitioned, one-copy output path without generating data."""
+    if (
+        min(
+            target_bytes,
+            row_bytes,
+            partition_rows,
+            scratch_bytes,
+            metadata_bytes,
+            reserve_bytes,
+            available_bytes,
+        )
+        < 1
+    ):
+        raise ValueError("storage inputs must be positive")
+    rows = (target_bytes + row_bytes - 1) // row_bytes
+    partitions = (rows + partition_rows - 1) // partition_rows
+    required = target_bytes + scratch_bytes + metadata_bytes + reserve_bytes
+    return {
+        "strategy": "one final physical dataset; partitioned generation and incremental writes",
+        "target_bytes": target_bytes,
+        "estimated_row_bytes": row_bytes,
+        "rows": rows,
+        "partition_rows": partition_rows,
+        "partitions": partitions,
+        "physical_storage_budget_bytes": {
+            "final_dataset": target_bytes,
+            "bounded_scratch": scratch_bytes,
+            "metadata_and_transaction_log_cap": metadata_bytes,
+            "protected_free_reserve": reserve_bytes,
+        },
+        "physical_free_required_bytes": required,
+        "available_bytes": available_bytes,
+        "remaining_after_plan_bytes": available_bytes - required,
+        "fits": available_bytes >= required,
+        "generation_enabled": False,
+        "assumptions": [
+            "no retained full raw copy",
+            "no retained previous full table version",
+            "no full-size temporary copy",
+            "final physical bytes must be measured and stop at target plus reserve",
+        ],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--target-gib", type=float, required=True)
