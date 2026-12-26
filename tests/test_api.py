@@ -1,8 +1,19 @@
 import hashlib
 import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
 
 import pytest
 from fastapi.testclient import TestClient
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
+    ExportTraceServiceRequest,
+    ExportTraceServiceResponse,
+)
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor, SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from liquiditygraph.api import create_app
 from liquiditygraph.lifecycle import track
@@ -330,3 +341,120 @@ def test_online_readiness_requires_redis_connection():
     with pytest.raises(HTTPException) as error:
         readiness()
     assert error.value.status_code == 503
+
+
+def test_otlp_receiver_retrieves_inference_trace(serving, tmp_path):
+    received = []
+
+    class Receiver(BaseHTTPRequestHandler):
+        def do_POST(self):
+            request = ExportTraceServiceRequest()
+            request.ParseFromString(
+                self.rfile.read(int(self.headers["Content-Length"]))
+            )
+            received.extend(
+                span
+                for resource in request.resource_spans
+                for scope in resource.scope_spans
+                for span in scope.spans
+            )
+            body = ExportTraceServiceResponse().SerializeToString()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-protobuf")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args):
+            pass
+
+    receiver = ThreadingHTTPServer(("127.0.0.1", 0), Receiver)
+    thread = Thread(target=receiver.serve_forever, daemon=True)
+    thread.start()
+    provider = TracerProvider()
+    provider.add_span_processor(
+        BatchSpanProcessor(
+            OTLPSpanExporter(
+                endpoint=f"http://127.0.0.1:{receiver.server_port}/v1/traces", timeout=2
+            ),
+            max_queue_size=16,
+            max_export_batch_size=8,
+        )
+    )
+    root, identity, features, _report = serving
+    app = create_app(
+        root / "registry",
+        "liquiditygraph-logistic",
+        str(identity["versions"]["logistic"]),
+        tmp_path,
+        telemetry_provider=provider,
+    )
+    trace_id = "0123456789abcdef0123456789abcdef"
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/predict",
+            json={"schema_version": 1, "features": features},
+            headers={"traceparent": f"00-{trace_id}-0123456789abcdef-01"},
+        )
+        assert response.status_code == 200
+        request_id = response.json()["request_id"]
+    receiver.shutdown()
+    receiver.server_close()
+    thread.join(timeout=2)
+    exported = {span.name: span for span in received}
+    assert "GET /v1/predict" not in exported
+    server = next(span for span in received if span.name.endswith("/v1/predict"))
+    prediction = exported["inference.predict"]
+    assert server.trace_id.hex() == trace_id
+    assert prediction.trace_id == server.trace_id
+    assert prediction.parent_span_id == server.span_id
+    attrs = {
+        item.key: item.value.string_value
+        for item in prediction.attributes
+        if item.value.HasField("string_value")
+    }
+    assert attrs["liquiditygraph.request_id"] == request_id
+    evidence = Path(".build/m45r54-final")
+    evidence.mkdir(parents=True, exist_ok=True)
+    evidence = evidence / "receiver-evidence.json"
+    evidence.write_text(
+        json.dumps(
+            {
+                "trace_id": server.trace_id.hex(),
+                "server_span_id": server.span_id.hex(),
+                "prediction_span_id": prediction.span_id.hex(),
+                "prediction_parent_span_id": prediction.parent_span_id.hex(),
+                "request_id": request_id,
+                "span_names": [span.name for span in received],
+            },
+            sort_keys=True,
+        )
+        + "\n"
+    )
+
+
+def test_two_apps_keep_providers_and_exporters_isolated(serving, tmp_path):
+    root, identity, features, _report = serving
+    outputs = []
+    for _ in range(2):
+        exporter = InMemorySpanExporter()
+        provider = TracerProvider()
+        provider.add_span_processor(SimpleSpanProcessor(exporter))
+        app = create_app(
+            root / "registry",
+            "liquiditygraph-logistic",
+            str(identity["versions"]["logistic"]),
+            tmp_path,
+            telemetry_provider=provider,
+        )
+        with TestClient(app) as client:
+            result = client.post(
+                "/v1/predict", json={"schema_version": 1, "features": features}
+            )
+            assert result.status_code == 200
+        outputs.append((exporter.get_finished_spans(), result.json()["request_id"]))
+    for spans, request_id in outputs:
+        prediction = next(span for span in spans if span.name == "inference.predict")
+        assert prediction.attributes["liquiditygraph.request_id"] == request_id
+    assert outputs[0][0][0].context.trace_id != outputs[1][0][0].context.trace_id
+    assert all(spans for spans, _ in outputs)
