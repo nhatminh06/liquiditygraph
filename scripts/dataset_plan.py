@@ -1,0 +1,66 @@
+"""Plan deterministic partitioned synthetic JSONL output without generating it."""
+
+import argparse
+import json
+import shutil
+from datetime import UTC, datetime
+from pathlib import Path
+
+from liquiditygraph.generator import Config
+
+
+def plan(target_bytes: int, row_bytes: int, partition_rows: int, output: Path):
+    if min(target_bytes, row_bytes, partition_rows) < 1:
+        raise ValueError("sizes and partition_rows must be positive")
+    rows = (target_bytes + row_bytes - 1) // row_bytes
+    partitions = (rows + partition_rows - 1) // partition_rows
+    estimated = rows * row_bytes
+    free = shutil.disk_usage(output.parent if output.parent.exists() else ".").free
+    config = Config(
+        institutions=100,
+        transactions=rows,
+        seed=20261225,
+        scenario="normal",
+        start=datetime(2026, 1, 1, tzinfo=UTC),
+        frequency_seconds=1,
+        initial_liquidity=10**15,
+        max_amount=10**9,
+    )
+    return {
+        "format": "synthetic-jsonl-v1",
+        "target_bytes": target_bytes,
+        "estimated_bytes": estimated,
+        "estimated_row_bytes": row_bytes,
+        "rows": rows,
+        "partition_rows": partition_rows,
+        "partitions": partitions,
+        "seed": config.seed,
+        "temporary_space_required_bytes": estimated,
+        "available_local_space_bytes": free,
+        "generation_enabled": False,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--target-gib", type=float, required=True)
+    parser.add_argument("--row-bytes", type=int, default=256)
+    parser.add_argument("--partition-rows", type=int, default=1_000_000)
+    parser.add_argument("--output", type=Path, default=Path("."))
+    args = parser.parse_args()
+    print(
+        json.dumps(
+            plan(
+                int(args.target_gib * 1024**3),
+                args.row_bytes,
+                args.partition_rows,
+                args.output,
+            ),
+            indent=2,
+            sort_keys=True,
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()

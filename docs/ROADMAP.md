@@ -24,9 +24,9 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 | I | Automated testing followed by image building | M4 | CI log shows test gate before build | Planned |
 | I | Manual deployment authorization | M4 | Approval record precedes promotion | Planned |
 | I | Prometheus and Grafana system monitoring | M4 | Metrics and dashboard capture | Planned |
-| I | Evidently data drift monitoring | M5 | Drift report on baseline and shifted sample | Planned |
-| I | Distributed tracing | M4 | Cross-service trace in Tempo | Planned |
-| I | Centralized logging | M4 | Correlated logs in Loki | Planned |
+| I | Evidently data drift monitoring | M5 | Drift report on baseline and shifted sample | Local deterministic DVC-reference pass; OCI run pending |
+| I | Distributed tracing | M4 | Cross-service trace in Tempo | API request/trace correlation added; Tempo export/runtime pending |
+| I | Centralized logging | M4 | Correlated logs in Loki | Structured request logs available; Loki collector/runtime pending |
 | I | FastAPI preprocessing and postprocessing | M1 | API contract test covers both | Planned |
 | I | Horizontal Pod Autoscaling | M4 | Load test records replica change | Planned |
 | I | KServe scale-to-zero | M5 | Idle zero and cold-start trace | Planned |
@@ -41,7 +41,7 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 | II | Genuine MinIO | M2 | Provenance and persistence test | Planned |
 | II | Trino | M2 | Query Delta table | Planned |
 | II | Delta Lake | M2 | Read/write and schema test | Planned |
-| II | Spark batch processing | M2 | Deterministic batch output | Planned |
+| II | Spark batch processing | M2 | Deterministic batch output | Contracts/adapter implemented; runtime blocked by security qualification |
 | II | Kafka or qualifying broker | M3 | Replayable event log | Planned |
 | II | Flink streaming with window processing | M3 | Late-event window test | Planned |
 | II | Airflow orchestration | M2 (local execution at M3.3) | DAG retry evidence | M3.3 local PASS; blocked M2 integrations remain deferred |

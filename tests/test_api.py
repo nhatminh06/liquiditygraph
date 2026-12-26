@@ -51,9 +51,14 @@ def test_api_parity(serving, tmp_path):
             identity["versions"]["logistic"]
         )
         response = client.post(
-            "/v1/predict", json={"schema_version": 1, "features": features}
+            "/v1/predict",
+            json={"schema_version": 1, "features": features},
+            headers={
+                "traceparent": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01"
+            },
         )
         assert response.status_code == 200
+        assert response.headers["X-Trace-ID"] == "0123456789abcdef0123456789abcdef"
         payload = load_artifact(root / "model", trusted=True)
         expected = float(
             probabilities(payload["models"]["logistic"], [list(features.values())])[0]

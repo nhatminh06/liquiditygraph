@@ -21,7 +21,7 @@ def validate(policy: dict, *, production: bool, today: dt.date) -> list[str]:
         errors.append("development policy scope is invalid")
     try:
         expires = dt.date.fromisoformat(policy["expires"])
-    except (KeyError, ValueError):
+    except KeyError, ValueError:
         errors.append("exception expiry is missing or invalid")
         expires = today
     if expires > EXPIRY or expires < today:
@@ -40,13 +40,19 @@ def validate(policy: dict, *, production: bool, today: dt.date) -> list[str]:
         if exception.get("severity") == "CRITICAL" and not exception.get(
             "owner_approval"
         ):
-            errors.append(f"{image}: critical {exception.get('cve')} requires owner approval")
+            errors.append(
+                f"{image}: critical {exception.get('cve')} requires owner approval"
+            )
         if exception.get("severity") in {"CRITICAL", "HIGH"} and not (
             exception.get("risk_assessment") and exception.get("mitigation")
         ):
-            errors.append(f"{image}: {exception.get('severity')} requires assessment and mitigation")
+            errors.append(
+                f"{image}: {exception.get('severity')} requires assessment and mitigation"
+            )
         if exception.get("known_exploited") and not exception.get("mitigation"):
-            errors.append(f"{image}: exploited {exception.get('cve')} requires mitigation")
+            errors.append(
+                f"{image}: exploited {exception.get('cve')} requires mitigation"
+            )
     return errors
 
 

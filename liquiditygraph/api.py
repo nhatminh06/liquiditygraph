@@ -270,6 +270,10 @@ def create_app(
             }
             else "other"
         )
+        trace_id = request.headers.get("traceparent", "").split("-")
+        trace_id = trace_id[1] if len(trace_id) == 4 and len(trace_id[1]) == 32 else ""
+        trace_id = trace_id if trace_id.strip("0") else uuid.uuid4().hex
+        trace_id = trace_id.lower()
         acquired = False
         inflight.inc()
         try:
@@ -302,10 +306,13 @@ def create_app(
         requests.labels(endpoint, str(response.status_code)).inc()
         durations.observe(elapsed)
         response.headers["X-Request-ID"] = request.state.request_id
+        response.headers["X-Trace-ID"] = trace_id
         LOG.info(
             json.dumps(
                 {
                     "request_id": request.state.request_id,
+                    "trace_id": trace_id,
+                    "traceparent": request.headers.get("traceparent", ""),
                     "endpoint": endpoint,
                     "status": response.status_code,
                     "duration_seconds": elapsed,
