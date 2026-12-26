@@ -104,7 +104,7 @@ spec:
           resources:
             requests: {cpu: 250m, memory: {{ if eq $role "jm" }}768Mi{{ else }}1536Mi{{ end }}}
             limits:
-              cpu: "1"
+              cpu: {{ if eq $role "jm" }}500m{{ else }}750m{{ end }}
               memory: {{ if eq $role "jm" }}1Gi{{ else }}2Gi{{ end }}
               ephemeral-storage: 512Mi
           volumeMounts:
@@ -164,7 +164,7 @@ spec:
           resources:
             requests: {cpu: 100m, memory: 256Mi}
             limits:
-              cpu: 500m
+              cpu: 250m
               memory: 512Mi
               ephemeral-storage: 256Mi
           volumeMounts:
