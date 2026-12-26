@@ -31,9 +31,10 @@ def test_high_exception_requires_digest_sbom_assessment_and_mitigation():
         }
     )
     errors = validate(value, production=False, today=dt.date(2026, 12, 25))
-    assert len(errors) == 3
+    assert len(errors) == 4
     assert any("immutable digest" in error for error in errors)
     assert any("SBOM required" in error for error in errors)
+    assert any("owner approval" in error for error in errors)
 
 
 def test_critical_requires_explicit_owner_approval():
@@ -51,6 +52,46 @@ def test_critical_requires_explicit_owner_approval():
     )
     assert any(
         "owner approval" in error
+        for error in validate(value, production=False, today=dt.date(2026, 12, 25))
+    )
+
+
+def test_high_exception_requires_explicit_owner_approval():
+    value = policy()
+    value["exceptions"].append(
+        {
+            "image": "demo",
+            "reference": "registry/demo@sha256:" + "a" * 64,
+            "sbom_sha256": "b" * 64,
+            "severity": "HIGH",
+            "cve": "CVE-3",
+            "risk_assessment": "Private development endpoint.",
+            "mitigation": "NetworkPolicy limits access to the namespace.",
+        }
+    )
+    assert any(
+        "owner approval" in error
+        for error in validate(value, production=False, today=dt.date(2026, 12, 25))
+    )
+
+
+def test_known_exploited_vulnerability_cannot_receive_development_exception():
+    value = policy()
+    value["exceptions"].append(
+        {
+            "image": "demo",
+            "reference": "registry/demo@sha256:" + "a" * 64,
+            "sbom_sha256": "b" * 64,
+            "severity": "HIGH",
+            "cve": "CVE-4",
+            "known_exploited": True,
+            "owner_approval": True,
+            "risk_assessment": "Private development endpoint.",
+            "mitigation": "NetworkPolicy limits access to the namespace.",
+        }
+    )
+    assert any(
+        "known-exploited" in error
         for error in validate(value, production=False, today=dt.date(2026, 12, 25))
     )
 

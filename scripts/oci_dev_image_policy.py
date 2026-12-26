@@ -37,11 +37,11 @@ def validate(policy: dict, *, production: bool, today: dt.date) -> list[str]:
             errors.append(f"{image}: immutable digest required")
         if not exception.get("sbom_sha256"):
             errors.append(f"{image}: SBOM required")
-        if exception.get("severity") == "CRITICAL" and not exception.get(
+        if exception.get("severity") in {"HIGH", "CRITICAL"} and not exception.get(
             "owner_approval"
         ):
             errors.append(
-                f"{image}: critical {exception.get('cve')} requires owner approval"
+                f"{image}: {exception.get('severity')} {exception.get('cve')} requires owner approval"
             )
         if exception.get("severity") in {"CRITICAL", "HIGH"} and not (
             exception.get("risk_assessment") and exception.get("mitigation")
@@ -49,9 +49,9 @@ def validate(policy: dict, *, production: bool, today: dt.date) -> list[str]:
             errors.append(
                 f"{image}: {exception.get('severity')} requires assessment and mitigation"
             )
-        if exception.get("known_exploited") and not exception.get("mitigation"):
+        if exception.get("known_exploited"):
             errors.append(
-                f"{image}: exploited {exception.get('cve')} requires mitigation"
+                f"{image}: confirmed known-exploited {exception.get('cve')} cannot be excepted"
             )
     return errors
 
