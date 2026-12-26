@@ -37,7 +37,11 @@ spec:
       labels: {app: oci-inference-nginx}
     spec:
       automountServiceAccountToken: false
-      securityContext: {runAsUser: 101, runAsGroup: 101}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: nginx
           image: docker.io/library/nginx@sha256:fce2b71d84902b403d4049ba71a7d04131a6f22e9d3229bca6bbd9e9bb367b3e
@@ -46,7 +50,7 @@ spec:
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           resources:
             requests: {cpu: 25m, memory: 32Mi}
-            limits: {cpu: 250m, memory: 128Mi}
+            limits: {cpu: 100m, memory: 128Mi}
           volumeMounts:
             - {name: config, mountPath: /etc/nginx/nginx.conf, subPath: nginx.conf, readOnly: true}
             - {name: auth, mountPath: /run/auth, readOnly: true}

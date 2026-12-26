@@ -102,22 +102,35 @@ spec:
       labels: {app: oci-loki}
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: loki
           image: docker.io/grafana/loki@sha256:19f3260915dd82e345dcb98af9c9b374f44b75c987fabd39731ddce950d845a0
           args: [-config.file=/etc/observability/loki.yaml]
           ports: [{containerPort: 3100}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
           resources:
             requests: {cpu: 100m, memory: 128Mi}
-            limits: {cpu: 500m, memory: 512Mi}
+            limits: {cpu: 200m, memory: 512Mi}
           volumeMounts:
             - {name: config, mountPath: /etc/observability, readOnly: true}
             - {name: data, mountPath: /var/loki}
+            - {name: tmp, mountPath: /tmp}
       volumes:
         - name: config
           configMap: {name: oci-observability-config}
         - name: data
           emptyDir: {sizeLimit: 512Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
 ---
 apiVersion: v1
 kind: Service
@@ -126,6 +139,21 @@ spec:
   type: ClusterIP
   selector: {app: oci-loki}
   ports: [{port: 3100, targetPort: 3100}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: oci-loki-ingress, namespace: liquiditygraph}
+spec:
+  podSelector:
+    matchLabels: {app: oci-loki}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: oci-alloy}
+        - podSelector:
+            matchLabels: {app: oci-grafana}
+      ports: [{protocol: TCP, port: 3100}]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -139,22 +167,35 @@ spec:
       labels: {app: oci-tempo}
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: tempo
-          image: docker.io/grafana/tempo@sha256:2cd56a993318ae307f58289ebc89ae6cb5edc7e82c069371fd5225c393aca867
+          image: docker.io/grafana/tempo@sha256:e9b87299373f864bcab2ec24e7c65a02569128587f7db375fd2f6d7a0cd2a745
           args: [-config.file=/etc/observability/tempo.yaml]
           ports: [{containerPort: 3200}, {containerPort: 4318}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
           resources:
             requests: {cpu: 100m, memory: 128Mi}
-            limits: {cpu: 500m, memory: 512Mi}
+            limits: {cpu: 250m, memory: 512Mi}
           volumeMounts:
             - {name: config, mountPath: /etc/observability, readOnly: true}
             - {name: data, mountPath: /var/tempo}
+            - {name: tmp, mountPath: /tmp}
       volumes:
         - name: config
           configMap: {name: oci-observability-config}
         - name: data
           emptyDir: {sizeLimit: 512Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
 ---
 apiVersion: v1
 kind: Service
@@ -225,6 +266,12 @@ spec:
       labels: {app: oci-alloy}
     spec:
       serviceAccountName: oci-alloy
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: alloy
           image: docker.io/grafana/alloy@sha256:e418e1e924e0bba727e0f3e052c6dbdbcddf9536d0d3d8aa7f171ec7a9eec900
@@ -235,7 +282,7 @@ spec:
             capabilities: {drop: [ALL]}
           resources:
             requests: {cpu: 100m, memory: 128Mi}
-            limits: {cpu: 250m, memory: 256Mi}
+            limits: {cpu: 100m, memory: 256Mi}
           volumeMounts:
             - {name: config, mountPath: /etc/alloy/config.alloy, subPath: config.alloy, readOnly: true}
             - {name: data, mountPath: /var/lib/alloy/data}

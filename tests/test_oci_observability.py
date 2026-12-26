@@ -35,15 +35,18 @@ def test_monitoring_targets_cover_application_and_flink_metrics():
     jobs = {job["job_name"]: job for job in config["scrape_configs"]}
     assert {
         "inference",
+        "materializer",
         "flink-jobmanager",
         "flink-taskmanager",
         "kafka-exporter",
         "kubernetes-cadvisor",
     } <= set(jobs)
-    discovery = jobs["inference"]["kubernetes_sd_configs"][0]
-    assert discovery["role"] == "pod"
-    assert discovery["namespaces"]["names"] == ["liquiditygraph"]
-    assert jobs["inference"]["relabel_configs"][0]["regex"] == "true"
+    assert jobs["inference"]["static_configs"][0]["targets"] == [
+        "liquiditygraph-inference:8000"
+    ]
+    assert jobs["materializer"]["static_configs"][0]["targets"] == [
+        "liquiditygraph-materializer:8082"
+    ]
     cadvisor = jobs["kubernetes-cadvisor"]
     assert cadvisor["scheme"] == "https"
     assert cadvisor["bearer_token_file"].endswith("/serviceaccount/token")
@@ -53,10 +56,8 @@ def test_monitoring_targets_cover_application_and_flink_metrics():
         for rule in cadvisor["relabel_configs"]
     )
     prom = documents("monitoring.yaml")
-    role = next(item for item in prom if item["kind"] == "Role")
-    assert role["rules"] == [
-        {"apiGroups": [""], "resources": ["pods"], "verbs": ["get", "list", "watch"]}
-    ]
+    assert not any(item["kind"] == "Role" for item in prom)
+    assert not any(item["kind"] == "RoleBinding" for item in prom)
     deployment = next(
         item
         for item in prom
@@ -84,6 +85,22 @@ def test_monitoring_targets_cover_application_and_flink_metrics():
         and item["metadata"]["name"] == "oci-kafka-exporter"
         and item["spec"]["type"] == "ClusterIP"
         for item in prom
+    )
+    exporter_egress = next(
+        item
+        for item in prom
+        if item["kind"] == "NetworkPolicy"
+        and item["metadata"]["name"] == "oci-kafka-exporter-egress"
+    )
+    assert exporter_egress["spec"]["policyTypes"] == ["Egress"]
+    assert exporter_egress["spec"]["egress"][0]["ports"] == [
+        {"protocol": "TCP", "port": 9092}
+    ]
+    assert (
+        exporter_egress["spec"]["egress"][0]["to"][0]["podSelector"]["matchLabels"][
+            "app.kubernetes.io/component"
+        ]
+        == "kafka"
     )
 
 
@@ -151,6 +168,38 @@ def test_logging_tracing_has_otlp_and_bounded_retention_contracts():
         [{"protocol": "TCP", "port": 4318}],
         [{"protocol": "TCP", "port": 3200}],
     ]
+    loki_policy = next(
+        item
+        for item in resources
+        if item["kind"] == "NetworkPolicy"
+        and item["metadata"]["name"] == "oci-loki-ingress"
+    )
+    assert {
+        source["podSelector"]["matchLabels"]["app"]
+        for source in loki_policy["spec"]["ingress"][0]["from"]
+    } == {"oci-alloy", "oci-grafana"}
+
+
+def test_observability_containers_use_nonroot_restricted_security_contexts():
+    deployments = [
+        item
+        for filename in ("monitoring.yaml", "logging-tracing.yaml", "auth-proxy.yaml")
+        for item in documents(filename)
+        if item["kind"] == "Deployment"
+    ]
+    assert len(deployments) == 7
+    for deployment in deployments:
+        pod_security = deployment["spec"]["template"]["spec"]["securityContext"]
+        container_security = deployment["spec"]["template"]["spec"]["containers"][0][
+            "securityContext"
+        ]
+        assert pod_security["runAsNonRoot"] is True
+        assert pod_security["seccompProfile"]["type"] == "RuntimeDefault"
+        if "runAsUser" in pod_security:
+            assert pod_security["runAsUser"] > 0
+        assert container_security["allowPrivilegeEscalation"] is False
+        assert container_security["readOnlyRootFilesystem"] is True
+        assert container_security["capabilities"]["drop"] == ["ALL"]
 
 
 def test_private_auth_gateway_uses_secret_and_has_health_routes():
@@ -225,7 +274,7 @@ def test_observability_images_are_pinned_to_selected_registry_digests():
         "oci-kafka-exporter": "docker.io/danielqsj/kafka-exporter@sha256:c3e9a1ee6bdaea3f912e59d6faf2acde71264fa6182823bdd4626dd67fbc3451",
         "oci-grafana": "docker.io/grafana/grafana@sha256:7cc76953fd56a686f504fe3457bad766db2d2178285a087cb6c24c2b96502a0f",
         "oci-loki": "docker.io/grafana/loki@sha256:19f3260915dd82e345dcb98af9c9b374f44b75c987fabd39731ddce950d845a0",
-        "oci-tempo": "docker.io/grafana/tempo@sha256:2cd56a993318ae307f58289ebc89ae6cb5edc7e82c069371fd5225c393aca867",
+        "oci-tempo": "docker.io/grafana/tempo@sha256:e9b87299373f864bcab2ec24e7c65a02569128587f7db375fd2f6d7a0cd2a745",
         "oci-alloy": "docker.io/grafana/alloy@sha256:e418e1e924e0bba727e0f3e052c6dbdbcddf9536d0d3d8aa7f171ec7a9eec900",
         "oci-inference-nginx": "docker.io/library/nginx@sha256:fce2b71d84902b403d4049ba71a7d04131a6f22e9d3229bca6bbd9e9bb367b3e",
     }
@@ -250,8 +299,10 @@ def test_observability_images_are_pinned_to_selected_registry_digests():
             if memory.endswith("Mi")
             else int(float(memory[:-2]) * 1024)
         )
-    assert cpu_millicores <= 6000
-    assert memory_mib <= 24 * 1024
+    assert cpu_millicores == 1200
+    assert 4600 + cpu_millicores <= 6000
+    assert memory_mib == 2560
+    assert 8768 + memory_mib <= 24 * 1024
 
 
 @pytest.mark.skipif(not shutil.which("helm"), reason="Helm is not installed")
@@ -282,11 +333,7 @@ def test_chart_can_configure_private_tempo_otlp_endpoint():
     assert {item["name"]: item["value"] for item in env if "value" in item}[
         "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
     ] == "http://oci-tempo:4318/v1/traces"
-    assert pod["spec"]["template"]["metadata"]["annotations"] == {
-        "prometheus.io/scrape": "true",
-        "prometheus.io/port": "8000",
-        "prometheus.io/path": "/metrics",
-    }
+    assert not pod["spec"]["template"]["metadata"].get("annotations")
     tempo_egress = next(
         item
         for item in resources

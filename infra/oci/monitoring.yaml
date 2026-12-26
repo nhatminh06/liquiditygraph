@@ -9,27 +9,11 @@ data:
       scrape_interval: 15s
     scrape_configs:
       - job_name: inference
-        kubernetes_sd_configs:
-          - role: pod
-            namespaces:
-              names: [liquiditygraph]
-        relabel_configs:
-          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
-            action: keep
-            regex: "true"
-          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
-            action: replace
-            target_label: __metrics_path__
-            regex: "(.+)"
-          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
-            action: replace
-            regex: "([^:]+)(?::\\d+)?;(\\d+)"
-            replacement: "$1:$2"
-            target_label: __address__
-          - source_labels: [__meta_kubernetes_pod_name]
-            target_label: pod
-          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_component]
-            target_label: component
+        static_configs:
+          - targets: [liquiditygraph-inference:8000]
+      - job_name: materializer
+        static_configs:
+          - targets: [liquiditygraph-materializer:8082]
       - job_name: flink-jobmanager
         static_configs:
           - targets: [liquiditygraph-flink:9249]
@@ -57,26 +41,6 @@ apiVersion: v1
 kind: ServiceAccount
 metadata: {name: oci-prometheus, namespace: liquiditygraph}
 automountServiceAccountToken: true
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata: {name: oci-prometheus-discovery, namespace: liquiditygraph}
-rules:
-  - apiGroups: [""]
-    resources: [pods]
-    verbs: [get, list, watch]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata: {name: oci-prometheus-discovery, namespace: liquiditygraph}
-subjects:
-  - kind: ServiceAccount
-    name: oci-prometheus
-    namespace: liquiditygraph
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: oci-prometheus-discovery
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -127,7 +91,7 @@ spec:
             capabilities: {drop: [ALL]}
           resources:
             requests: {cpu: 50m, memory: 64Mi}
-            limits: {cpu: 250m, memory: 128Mi}
+            limits: {cpu: 100m, memory: 128Mi}
 ---
 apiVersion: v1
 kind: Service
@@ -136,6 +100,32 @@ spec:
   type: ClusterIP
   selector: {app: oci-kafka-exporter}
   ports: [{name: metrics, port: 9308, targetPort: metrics}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: oci-kafka-exporter-egress, namespace: liquiditygraph}
+spec:
+  podSelector:
+    matchLabels: {app: oci-kafka-exporter}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: liquiditygraph}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: liquiditygraph
+              app.kubernetes.io/name: liquiditygraph
+              app.kubernetes.io/component: kafka
+      ports: [{protocol: TCP, port: 9092}]
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -151,22 +141,35 @@ spec:
       labels: {app: oci-prometheus}
     spec:
       serviceAccountName: oci-prometheus
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: prometheus
           image: docker.io/prom/prometheus@sha256:48b64edc324c1b4120066d9ebb27d9378568418efc2da198dfd121654756078c
           args: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=24h, --storage.tsdb.retention.size=512MB]
           ports: [{containerPort: 9090}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
           resources:
             requests: {cpu: 100m, memory: 128Mi}
-            limits: {cpu: 500m, memory: 512Mi}
+            limits: {cpu: 250m, memory: 512Mi}
           volumeMounts:
             - {name: config, mountPath: /etc/prometheus, readOnly: true}
             - {name: data, mountPath: /prometheus}
+            - {name: tmp, mountPath: /tmp}
       volumes:
         - name: config
           configMap: {name: oci-prometheus-config}
         - name: data
           emptyDir: {sizeLimit: 512Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
 ---
 apiVersion: v1
 kind: Service
@@ -237,6 +240,12 @@ spec:
       labels: {app: oci-grafana}
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 472
+        runAsGroup: 472
+        fsGroup: 472
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: grafana
           image: docker.io/grafana/grafana@sha256:7cc76953fd56a686f504fe3457bad766db2d2178285a087cb6c24c2b96502a0f
@@ -244,11 +253,16 @@ spec:
             - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "false"}
             - {name: GF_SECURITY_ADMIN_PASSWORD__FILE, value: /run/secrets/admin-password}
           ports: [{containerPort: 3000}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
           resources:
             requests: {cpu: 100m, memory: 128Mi}
-            limits: {cpu: 500m, memory: 512Mi}
+            limits: {cpu: 200m, memory: 512Mi}
           volumeMounts:
             - {name: data, mountPath: /var/lib/grafana}
+            - {name: tmp, mountPath: /tmp}
             - {name: dashboards, mountPath: /var/lib/grafana/dashboards, readOnly: true}
             - {name: datasource, mountPath: /etc/grafana/provisioning/datasources, readOnly: true}
             - {name: provider, mountPath: /etc/grafana/provisioning/dashboards, readOnly: true}
@@ -256,6 +270,8 @@ spec:
       volumes:
         - name: data
           emptyDir: {sizeLimit: 256Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 32Mi}
         - name: dashboards
           configMap: {name: oci-grafana-config, items: [{key: dashboard.json, path: dashboard.json}]}
         - name: datasource

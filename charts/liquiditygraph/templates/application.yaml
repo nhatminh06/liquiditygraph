@@ -29,10 +29,6 @@ spec:
   template:
     metadata:
       labels: {{- include "lg.selector" (dict "Release" .Release "component" "materializer") | nindent 8 }}
-      annotations:
-        prometheus.io/scrape: "true"
-        prometheus.io/port: "8082"
-        prometheus.io/path: /metrics
     spec:
       imagePullSecrets: [{name: ghcr-pull}]
       serviceAccountName: {{ .Release.Name }}-materializer
@@ -115,10 +111,6 @@ spec:
   template:
     metadata:
       labels: {{- include "lg.selector" (dict "Release" .Release "component" "inference") | nindent 8 }}
-      annotations:
-        prometheus.io/scrape: "true"
-        prometheus.io/port: "8000"
-        prometheus.io/path: /metrics
     spec:
       imagePullSecrets:
         - name: ghcr-pull
