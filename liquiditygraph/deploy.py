@@ -10,7 +10,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from prometheus_client import CollectorRegistry, Counter, generate_latest
+from prometheus_client import CollectorRegistry, Counter, Gauge, generate_latest
 from redis.exceptions import RedisError
 
 from .events import consumer_config, producer_config, publish_synthetic
@@ -76,6 +76,11 @@ class MaterializerStatus:
             )
             for name in ("received", "applied", "duplicate", "invalid", "failures")
         }
+        self.redis_available = Gauge(
+            "lg_materializer_redis_available",
+            "Whether the materializer can reach Redis",
+            registry=self.registry,
+        )
 
     def observe(self, result, failures):
         if result is None:
@@ -92,11 +97,14 @@ class MaterializerStatus:
             return 200, b'{"status":"alive"}\n'
         if path == "/readyz":
             online = self.ready
-            if online and self.redis_client is not None:
+            if self.redis_client is None:
+                self.redis_available.set(0)
+            elif online:
                 try:
                     online = bool(self.redis_client.ping())
                 except RedisError:
                     online = False
+                self.redis_available.set(1 if online else 0)
             return (200 if online else 503), (
                 b'{"status":"ready"}\n' if online else b'{"status":"unavailable"}\n'
             )

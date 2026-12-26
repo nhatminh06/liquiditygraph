@@ -2,6 +2,41 @@ apiVersion: v1
 kind: ConfigMap
 metadata: {name: oci-observability-config, namespace: liquiditygraph}
 data:
+  alloy.river: |
+    discovery.kubernetes "pods" {
+      role = "pod"
+      namespaces {
+        own_namespace = true
+        names = ["liquiditygraph"]
+      }
+    }
+
+    loki.source.kubernetes "liquiditygraph" {
+      targets = discovery.kubernetes.pods.targets
+      forward_to = [loki.process.liquiditygraph.receiver]
+    }
+
+    loki.process "liquiditygraph" {
+      stage.json {
+        expressions = {
+          trace_id = "trace_id",
+          request_id = "request_id",
+        }
+      }
+      stage.structured_metadata {
+        values = {
+          trace_id = "",
+          request_id = "",
+        }
+      }
+      forward_to = [loki.write.local.receiver]
+    }
+
+    loki.write "local" {
+      endpoint {
+        url = "http://oci-loki:3100/loki/api/v1/push"
+      }
+    }
   loki.yaml: |
     auth_enabled: false
     server:
@@ -69,7 +104,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: loki
-          image: docker.io/grafana/loki@sha256:0eaee7bf39cc83aaef46914fb58f287d4f4c4be6ec96b86c2ed55719a75e49c8
+          image: docker.io/grafana/loki@sha256:19f3260915dd82e345dcb98af9c9b374f44b75c987fabd39731ddce950d845a0
           args: [-config.file=/etc/observability/loki.yaml]
           ports: [{containerPort: 3100}]
           resources:
@@ -106,7 +141,7 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: tempo
-          image: docker.io/grafana/tempo@sha256:65a5789759435f1ef696f1953258b9bbdb18eb571d5ce711ff812d2e128288a4
+          image: docker.io/grafana/tempo@sha256:2cd56a993318ae307f58289ebc89ae6cb5edc7e82c069371fd5225c393aca867
           args: [-config.file=/etc/observability/tempo.yaml]
           ports: [{containerPort: 3200}, {containerPort: 4318}]
           resources:
@@ -128,3 +163,87 @@ spec:
   type: ClusterIP
   selector: {app: oci-tempo}
   ports: [{name: query, port: 3200, targetPort: 3200}, {name: otlp-http, port: 4318, targetPort: 4318}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: oci-tempo-ingress, namespace: liquiditygraph}
+spec:
+  podSelector:
+    matchLabels: {app: oci-tempo}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: liquiditygraph}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: liquiditygraph
+              app.kubernetes.io/component: inference
+      ports: [{protocol: TCP, port: 4318}]
+    - from:
+        - podSelector:
+            matchLabels: {app: oci-grafana}
+      ports: [{protocol: TCP, port: 3200}]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: oci-alloy, namespace: liquiditygraph}
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: oci-alloy-log-reader, namespace: liquiditygraph}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: oci-alloy-log-reader, namespace: liquiditygraph}
+subjects:
+  - kind: ServiceAccount
+    name: oci-alloy
+    namespace: liquiditygraph
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: oci-alloy-log-reader
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: oci-alloy, namespace: liquiditygraph}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: oci-alloy}
+  template:
+    metadata:
+      labels: {app: oci-alloy}
+    spec:
+      serviceAccountName: oci-alloy
+      containers:
+        - name: alloy
+          image: docker.io/grafana/alloy@sha256:e418e1e924e0bba727e0f3e052c6dbdbcddf9536d0d3d8aa7f171ec7a9eec900
+          args: [run, /etc/alloy/config.alloy, --storage.path=/var/lib/alloy/data]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 250m, memory: 256Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/alloy/config.alloy, subPath: config.alloy, readOnly: true}
+            - {name: data, mountPath: /var/lib/alloy/data}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap: {name: oci-observability-config, items: [{key: alloy.river, path: config.alloy}]}
+        - name: data
+          emptyDir: {sizeLimit: 64Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}

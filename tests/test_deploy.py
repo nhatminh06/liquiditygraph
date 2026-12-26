@@ -49,6 +49,17 @@ def test_materializer_readiness_fails_when_redis_is_unavailable():
     state = deploy.MaterializerStatus(SimpleNamespace(ping=lambda: False))
     state.observe({"received": 1}, 0)
     assert state.response("/readyz")[0] == 503
+    metrics = state.response("/metrics")[1].decode()
+    assert "lg_materializer_redis_available 0.0" in metrics
+
+
+def test_materializer_exports_redis_health_without_connection_details():
+    state = deploy.MaterializerStatus(SimpleNamespace(ping=lambda: True))
+    state.observe({"received": 1}, 0)
+    assert state.response("/readyz")[0] == 200
+    metrics = state.response("/metrics")[1].decode()
+    assert "lg_materializer_redis_available 1.0" in metrics
+    assert "password" not in metrics.lower()
 
 
 def test_secret_is_staged_as_private_file(tmp_path):

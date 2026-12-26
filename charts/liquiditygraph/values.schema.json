@@ -21,6 +21,7 @@
     "autoscaling": {"type": "object", "properties": {"inference": {"type": "object", "properties": {"enabled": {"type": "boolean"}, "maxReplicas": {"type": "integer", "minimum": 1, "maximum": 2}, "cpuUtilization": {"type": "integer", "minimum": 1, "maximum": 100}}}}},
     "app": {"type": "object", "properties": {
       "onlineInference": {"type": "boolean"},
+      "otelTracesEndpoint": {"type": "string", "pattern": "^$|^https?://[^\\s]+$"},
       "materializerSecretName": {"type": "string"}, "inferenceSecretName": {"type": "string"},
       "modelSha256": {"type": "string"}, "simulation": {"type": "string", "pattern": "^([A-Za-z0-9_-]{1,128})?$"},
       "start": {"type": "string"}, "seed": {"type": "integer"},

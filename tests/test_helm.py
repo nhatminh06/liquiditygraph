@@ -111,7 +111,7 @@ def test_streaming_contracts():
     result = render(*args)
     assert result.returncode == 0, result.stderr
     docs = [d for d in yaml.safe_load_all(result.stdout) if d]
-    assert len(docs) == 16
+    assert len(docs) == 17
     assert {d["kind"] for d in docs} == {
         "ServiceAccount",
         "Service",

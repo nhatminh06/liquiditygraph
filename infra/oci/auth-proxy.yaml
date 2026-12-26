@@ -19,6 +19,7 @@ data:
           auth_basic_user_file /run/auth/htpasswd;
           proxy_set_header Host $host;
           proxy_set_header X-Request-ID $request_id;
+          proxy_set_header traceparent $http_traceparent;
           proxy_pass http://liquiditygraph-inference:8000;
         }
       }
@@ -39,7 +40,7 @@ spec:
       securityContext: {runAsUser: 101, runAsGroup: 101}
       containers:
         - name: nginx
-          image: docker.io/library/nginx@sha256:4870c12cd2ca986de501a804b4f506ad3875a0b1874940ba0a2c7f763f1855b2
+          image: docker.io/library/nginx@sha256:fce2b71d84902b403d4049ba71a7d04131a6f22e9d3229bca6bbd9e9bb367b3e
           command: [nginx, -g, "daemon off;", -c, /etc/nginx/nginx.conf]
           ports: [{containerPort: 8080}]
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}

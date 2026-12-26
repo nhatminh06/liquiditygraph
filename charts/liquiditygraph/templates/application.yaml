@@ -29,6 +29,10 @@ spec:
   template:
     metadata:
       labels: {{- include "lg.selector" (dict "Release" .Release "component" "materializer") | nindent 8 }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8082"
+        prometheus.io/path: /metrics
     spec:
       imagePullSecrets: [{name: ghcr-pull}]
       serviceAccountName: {{ .Release.Name }}-materializer
@@ -111,6 +115,10 @@ spec:
   template:
     metadata:
       labels: {{- include "lg.selector" (dict "Release" .Release "component" "inference") | nindent 8 }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: /metrics
     spec:
       imagePullSecrets:
         - name: ghcr-pull
@@ -141,6 +149,9 @@ spec:
             - {name: LG_REGISTRY, value: bundle}
             - {name: LG_DOWNLOAD, value: /app/model}
             - {name: LG_EXPECTED_MODEL_SHA256, value: {{ .Values.app.modelSha256 | quote }}}
+            {{- if .Values.app.otelTracesEndpoint }}
+            - {name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, value: {{ .Values.app.otelTracesEndpoint | quote }}}
+            {{- end }}
             {{- if and .Values.components.redis .Values.app.onlineInference }}
             - {name: LG_ONLINE_CONFIG, value: /run/liquiditygraph/client.json}
             - {name: LG_SIMULATION_ID, value: {{ .Values.app.simulation | quote }}}

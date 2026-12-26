@@ -33,6 +33,7 @@ app:
   inferenceSecretName: ""
   modelSha256: ""
   simulation: ""
+  otelTracesEndpoint: ""
   start: ""
   seed: 42
   count: 1000
