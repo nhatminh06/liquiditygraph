@@ -47,7 +47,7 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 | II | Airflow orchestration | M2 (local execution at M3.3) | DAG retry evidence | M3.3 local PASS; blocked M2 integrations remain deferred |
 | II | Feature distribution | M3 | Offline/online feature parity | Planned |
 | II | Actual cloud qualification of MinIO, Flink, Spark and Airflow | M7 | Cloud logs for all four | Planned |
-| II | Dataset exceeding 100 GB | M8 | Cloud dataset inventory >100 GB and query evidence | Planned |
+| II | Dataset exceeding 100 GB | M8 | Cloud dataset inventory >100 GB and query evidence | OCI Object Storage generation PASS: 107,374,182,613 physical bytes (100 GiB), 800 objects and 436,677,643 records; remote inventory and final partition readback verified. Spark/query evidence remains pending. |
 | II | README and complete workflow demonstration video | M10 | README and recorded end-to-end demo | Planned |
 | III | API serving | M1 | Contract and response test | Planned |
 | III | KServe | M5 | Inference deployment evidence | Planned |
