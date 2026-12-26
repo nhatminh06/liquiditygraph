@@ -251,7 +251,9 @@ spec:
           image: docker.io/grafana/grafana@sha256:7cc76953fd56a686f504fe3457bad766db2d2178285a087cb6c24c2b96502a0f
           env:
             - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "false"}
-            - {name: GF_SECURITY_ADMIN_PASSWORD__FILE, value: /run/secrets/admin-password}
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: oci-grafana-admin, key: admin-password}
           ports: [{containerPort: 3000}]
           securityContext:
             allowPrivilegeEscalation: false
@@ -259,14 +261,13 @@ spec:
             capabilities: {drop: [ALL]}
           resources:
             requests: {cpu: 100m, memory: 128Mi}
-            limits: {cpu: 200m, memory: 512Mi}
+            limits: {cpu: 200m, memory: 1Gi}
           volumeMounts:
             - {name: data, mountPath: /var/lib/grafana}
             - {name: tmp, mountPath: /tmp}
             - {name: dashboards, mountPath: /var/lib/grafana/dashboards, readOnly: true}
             - {name: datasource, mountPath: /etc/grafana/provisioning/datasources, readOnly: true}
             - {name: provider, mountPath: /etc/grafana/provisioning/dashboards, readOnly: true}
-            - {name: password, mountPath: /run/secrets, readOnly: true}
       volumes:
         - name: data
           emptyDir: {sizeLimit: 256Mi}
@@ -278,8 +279,6 @@ spec:
           configMap: {name: oci-grafana-config, items: [{key: datasource.yaml, path: datasource.yaml}]}
         - name: provider
           configMap: {name: oci-grafana-config, items: [{key: provider.yaml, path: provider.yaml}]}
-        - name: password
-          secret: {secretName: oci-grafana-admin}
 ---
 apiVersion: v1
 kind: Service

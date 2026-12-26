@@ -23,14 +23,14 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 | I | Python and Pytest coverage strictly above 80% | M1 | Coverage report >80% and tests pass | Planned |
 | I | Automated testing followed by image building | M4 | CI log shows test gate before build | Planned |
 | I | Manual deployment authorization | M4 | Approval record precedes promotion | Planned |
-| I | Prometheus and Grafana system monitoring | M4 | Metrics and dashboard capture | Planned |
-| I | Evidently data drift monitoring | M5 | Drift report on baseline and shifted sample | Local deterministic DVC-reference pass; OCI run pending |
-| I | Distributed tracing | M4 | Cross-service trace in Tempo | API request/trace correlation added; Tempo export/runtime pending |
-| I | Centralized logging | M4 | Correlated logs in Loki | Structured request logs available; Loki collector/runtime pending |
+| I | Prometheus and Grafana system monitoring | M4 | Metrics and dashboard capture | OCI private runtime: three scrape targets UP; Grafana queried the prediction counter |
+| I | Evidently data drift monitoring | M5 | Drift report on baseline and shifted sample | OCI 500-row DVC reference passed; normal PSI 0, shifted liquidity/utilization PSI 17.1158 |
+| I | Distributed tracing | M4 | Cross-service trace in Tempo | OCI prediction server and child spans retrieved from Tempo; cross-service propagation remains open |
+| I | Centralized logging | M4 | Correlated logs in Loki | OCI prediction log retrieved by request ID; trace ID matched Tempo |
 | I | FastAPI preprocessing and postprocessing | M1 | API contract test covers both | Planned |
 | I | Horizontal Pod Autoscaling | M4 | Load test records replica change | Planned |
 | I | KServe scale-to-zero | M5 | Idle zero and cold-start trace | Planned |
-| I | NGINX authentication | M4 | Unauthorized request denied | Planned |
+| I | NGINX authentication | M4 | Unauthorized request denied | OCI private gateway returned 401 unauthorized and 200 authorized prediction |
 | I | Kubernetes infrastructure as code | M4 | Reproducible cluster manifests | Planned |
 | I | MLflow and DVC versioning | M1 | Model and data revision linked | Planned |
 | I | Model retrieval from MLflow during image build | M5 | Build log and immutable model version | Planned |

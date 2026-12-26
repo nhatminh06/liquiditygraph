@@ -285,7 +285,7 @@ spec:
             limits: {cpu: 100m, memory: 256Mi}
           volumeMounts:
             - {name: config, mountPath: /etc/alloy/config.alloy, subPath: config.alloy, readOnly: true}
-            - {name: data, mountPath: /var/lib/alloy/data}
+            - {name: data, mountPath: /var/lib/alloy}
             - {name: tmp, mountPath: /tmp}
       volumes:
         - name: config

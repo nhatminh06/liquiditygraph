@@ -220,6 +220,68 @@ def test_private_auth_gateway_uses_secret_and_has_health_routes():
         deployment["spec"]["template"]["spec"]["containers"][0]["image"],
     )
     assert "proxy_set_header traceparent $http_traceparent" in config
+    for kind in ("fastcgi", "uwsgi", "scgi"):
+        assert f"{kind}_temp_path /tmp/{kind};" in config
+
+
+def test_independent_observability_chart_excludes_unqualified_exporter(tmp_path):
+    from infra.oci.build_observability_chart import make_chart
+
+    make_chart(tmp_path)
+    resources = [
+        item
+        for item in yaml.safe_load_all(
+            (tmp_path / "templates/components.yaml").read_text()
+        )
+        if item
+    ]
+    names = {item["metadata"]["name"] for item in resources}
+    assert "oci-kafka-exporter" not in names
+    assert {
+        "oci-prometheus",
+        "oci-grafana",
+        "oci-loki",
+        "oci-alloy",
+        "oci-tempo",
+        "oci-inference-nginx",
+    } <= names
+    assert {
+        "oci-observability-scrape",
+        "oci-inference-gateway-ingress",
+        "oci-inference-tempo-egress",
+    } <= names
+    config = next(
+        item
+        for item in resources
+        if item["metadata"]["name"] == "oci-prometheus-config"
+    )
+    jobs = yaml.safe_load(config["data"]["prometheus.yml"])["scrape_configs"]
+    assert {job["job_name"] for job in jobs} == {
+        "inference",
+        "materializer",
+        "kubernetes-cadvisor",
+    }
+    grafana = next(
+        item
+        for item in resources
+        if item["kind"] == "Deployment" and item["metadata"]["name"] == "oci-grafana"
+    )
+    env = grafana["spec"]["template"]["spec"]["containers"][0]["env"]
+    assert any(
+        item.get("valueFrom", {}).get("secretKeyRef", {}).get("name")
+        == "oci-grafana-admin"
+        for item in env
+    )
+    alloy = next(
+        item
+        for item in resources
+        if item["kind"] == "Deployment" and item["metadata"]["name"] == "oci-alloy"
+    )
+    mounts = alloy["spec"]["template"]["spec"]["containers"][0]["volumeMounts"]
+    assert any(
+        mount["name"] == "data" and mount["mountPath"] == "/var/lib/alloy"
+        for mount in mounts
+    )
 
 
 @pytest.mark.skipif(not shutil.which("helm"), reason="Helm is not installed")
@@ -301,7 +363,7 @@ def test_observability_images_are_pinned_to_selected_registry_digests():
         )
     assert cpu_millicores == 1200
     assert 4600 + cpu_millicores <= 6000
-    assert memory_mib == 2560
+    assert memory_mib == 3072
     assert 8768 + memory_mib <= 24 * 1024
 
 
