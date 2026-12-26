@@ -1,0 +1,83 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eventing-acceptance-receiver
+  namespace: lg-eventing-test
+  labels:
+    app: eventing-acceptance-receiver
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: eventing-acceptance-receiver
+  template:
+    metadata:
+      labels:
+        app: eventing-acceptance-receiver
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: receiver
+        image: ghcr.io/nhatminh06/liquiditygraph-inference@sha256:07a10e57bf7b097e764dd7231989f5e0de5a51137e5c7c72c101292f242c5323
+        imagePullPolicy: IfNotPresent
+        command:
+        - python
+        - -c
+        - "import hashlib,json\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\n\
+          class Handler(BaseHTTPRequestHandler):\n def do_GET(self):\n  self.send_response(200);\
+          \ self.end_headers(); self.wfile.write(b\"ok\")\n def do_POST(self):\n \
+          \ size=int(self.headers.get(\"Content-Length\", \"0\")); body=self.rfile.read(size);\
+          \ event=json.loads(body) if body else {}\n  print(json.dumps({\"received\"\
+          :True,\"event_id\":self.headers.get(\"ce-id\") or event.get(\"id\"),\"event_type\"\
+          :self.headers.get(\"ce-type\") or event.get(\"type\"),\"data_sha256\":hashlib.sha256(json.dumps(event.get(\"\
+          data\",event),sort_keys=True,separators=(\",\", \":\")).encode()).hexdigest()}),\
+          \ flush=True)\n  self.send_response(204); self.end_headers()\n def log_message(self,\
+          \ fmt, *args): pass\nHTTPServer((\"0.0.0.0\", 8080), Handler).serve_forever()\n"
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            cpu: 100m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      imagePullSecrets:
+      - name: ghcr-pull
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: anomaly-eventing-egress
+  namespace: liquiditygraph
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: inference
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: knative-eventing
+          podSelector:
+            matchLabels:
+              messaging.knative.dev/role: dispatcher
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 80

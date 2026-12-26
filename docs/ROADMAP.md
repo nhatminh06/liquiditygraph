@@ -53,7 +53,7 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 | III | KServe | M5 | Inference deployment evidence | BLOCKED: same controller security gate as Module I KServe. |
 | III | Kubeflow Pipelines | M5 | Pipeline run and artifact lineage | BLOCKED: KFP 2.18.3 API server has 27 unique HIGH and 1 CRITICAL; no exception approved. |
 | III | Knative Eventing-based logging | M5 | Event trace to log sink | OCI functional acceptance PASS: private Eventing 1.24.1 core and InMemoryChannel delivered a CloudEvent; receiver logged its exact ID and type. Delivery is best-effort and does not qualify anomaly integration. |
-| III | Knative-based real-time anomaly detection | M5 | Event-to-alert test | Planned |
+| III | Knative-based real-time anomaly detection | M5 | Event-to-alert test | OCI integration PASS: five preserved Kafka anomaly decisions delivered through the private InMemoryChannel; event IDs and canonical decision payload hashes matched receiver logs. Best-effort delivery only. |
 | III | GKE deployment | M7 | Cloud cluster qualification log | Planned |
 | III | Cloud object storage for model artifacts | M7 | GCS object checksum and access test | Planned |
 | III | README and complete workflow demonstration video | M10 | README and recorded end-to-end demo | Planned |
