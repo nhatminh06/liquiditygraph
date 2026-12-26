@@ -44,10 +44,10 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 | II | Spark batch processing | M2 | Deterministic batch output | OCI bounded runtime PASS: Spark4.1.4/Delta4.3.0 processed268,435,719 physical bytes across two existing partitions, producing1,091,693 unique transactions with independent amount-total parity. Full100GiB processing remains unqualified. |
 | II | Kafka or qualifying broker | M3 | Replayable event log | Planned |
 | II | Flink streaming with window processing | M3 | Late-event window test | Planned |
-| II | Airflow orchestration | M2 | DAG retry evidence | OCI Airflow 3.4 scheduler PASS: two successful DAG runs with all four tasks ordered and successful; generated artifacts verified. Spark/MinIO/Trino integrations remain deferred. |
+| II | Airflow orchestration | M2 | DAG retry evidence | OCI PASS: original dataset trials preserved; actual cloud batch scheduler DAG completed Spark/Delta then Trino verification with independent reference parity. MinIO integration remains deferred. |
 | II | Feature distribution | M3 | Offline/online feature parity | Planned |
-| II | Actual cloud qualification of MinIO, Flink, Spark and Airflow | M7 | Cloud logs for all four | Planned |
-| II | Dataset exceeding 100 GB | M8 | Cloud dataset inventory >100 GB and query evidence | OCI Object Storage generation PASS: 107,374,182,613 physical bytes (100 GiB), 800 objects and 436,677,643 records; remote inventory and final partition readback verified. Spark/query evidence remains pending. |
+| II | Actual cloud qualification of MinIO, Flink, Spark and Airflow | M7 | Cloud logs for all four | PARTIAL: Flink, bounded Spark and Airflow cloud acceptance passed; genuine MinIO remains pending license and security approval. |
+| II | Dataset exceeding 100 GB | M8 | Cloud dataset inventory >100 GB and query evidence | OCI Object Storage generation PASS: 107,374,182,613 physical bytes (100 GiB), 800 objects and 436,677,643 records; remote inventory and final partition readback verified. Bounded Spark/Trino processing passed for268,435,719 bytes; processing/querying the entire100GiB remains unqualified. |
 | II | README and complete workflow demonstration video | M10 | README and recorded end-to-end demo | Planned |
 | III | API serving | M1 | Contract and response test | Planned |
 | III | KServe | M5 | Inference deployment evidence | BLOCKED: same controller security gate as Module I KServe. |
