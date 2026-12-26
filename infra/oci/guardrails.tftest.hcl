@@ -15,7 +15,6 @@ run "bounded_private_development" {
   command = plan
   variables {
     tenancy_id          = "ocid1.tenancy.oc1..test"
-    compartment_id      = "ocid1.compartment.oc1..test"
     region              = "us-ashburn-1"
     availability_domain = "test-AD-1"
     ubuntu_image_id     = "ocid1.image.oc1..ubuntu2404"
@@ -41,6 +40,10 @@ run "bounded_private_development" {
     error_message = "Storage or budget guard changed."
   }
   assert {
+    condition     = oci_identity_compartment.development.name == "liquiditygraph-dev" && oci_identity_compartment.development.compartment_id == var.tenancy_id
+    error_message = "Instance must be isolated in the LiquidityGraph compartment."
+  }
+  assert {
     condition     = output.estimated_30_day_usd < 225
     error_message = "Thirty-day estimate exceeds the approved planning cap."
   }
@@ -50,7 +53,6 @@ run "reject_public_ssh" {
   command = plan
   variables {
     tenancy_id          = "ocid1.tenancy.oc1..test"
-    compartment_id      = "ocid1.compartment.oc1..test"
     region              = "us-ashburn-1"
     availability_domain = "test-AD-1"
     ubuntu_image_id     = "ocid1.image.oc1..ubuntu2404"
@@ -66,7 +68,6 @@ run "reject_oversized_compute" {
   command = plan
   variables {
     tenancy_id          = "ocid1.tenancy.oc1..test"
-    compartment_id      = "ocid1.compartment.oc1..test"
     region              = "us-ashburn-1"
     availability_domain = "test-AD-1"
     ubuntu_image_id     = "ocid1.image.oc1..ubuntu2404"

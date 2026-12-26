@@ -1,4 +1,5 @@
 locals {
+  compartment_id = oci_identity_compartment.development.id
   tags = {
     project     = "liquiditygraph"
     environment = "development"
@@ -11,8 +12,16 @@ locals {
   estimated_30_day_usd         = local.estimated_hourly_compute_usd * 720 + (100 + var.data_volume_gb) * 0.0255 + 100 * 10 * 0.0017
 }
 
+resource "oci_identity_compartment" "development" {
+  compartment_id = var.tenancy_id
+  name           = "liquiditygraph-dev"
+  description    = "Dedicated LiquidityGraph course development resources"
+  enable_delete  = true
+  freeform_tags  = local.tags
+}
+
 data "oci_core_images" "ubuntu" {
-  compartment_id           = var.compartment_id
+  compartment_id           = var.tenancy_id
   operating_system         = "Canonical Ubuntu"
   operating_system_version = "24.04"
   shape                    = "VM.Standard.E5.Flex"
@@ -21,11 +30,11 @@ data "oci_core_images" "ubuntu" {
 }
 
 data "oci_objectstorage_namespace" "selected" {
-  compartment_id = var.compartment_id
+  compartment_id = var.tenancy_id
 }
 
 resource "oci_core_vcn" "dev" {
-  compartment_id = var.compartment_id
+  compartment_id = local.compartment_id
   cidr_blocks    = ["10.72.0.0/16"]
   display_name   = "liquiditygraph-dev"
   dns_label      = "liquiditygraph"
@@ -33,7 +42,7 @@ resource "oci_core_vcn" "dev" {
 }
 
 resource "oci_core_internet_gateway" "dev" {
-  compartment_id = var.compartment_id
+  compartment_id = local.compartment_id
   vcn_id         = oci_core_vcn.dev.id
   display_name   = "liquiditygraph-dev"
   enabled        = true
@@ -41,7 +50,7 @@ resource "oci_core_internet_gateway" "dev" {
 }
 
 resource "oci_core_route_table" "dev" {
-  compartment_id = var.compartment_id
+  compartment_id = local.compartment_id
   vcn_id         = oci_core_vcn.dev.id
   display_name   = "liquiditygraph-dev"
   freeform_tags  = local.tags
@@ -53,7 +62,7 @@ resource "oci_core_route_table" "dev" {
 }
 
 resource "oci_core_security_list" "dev" {
-  compartment_id = var.compartment_id
+  compartment_id = local.compartment_id
   vcn_id         = oci_core_vcn.dev.id
   display_name   = "liquiditygraph-ssh-only"
   freeform_tags  = local.tags
@@ -103,7 +112,7 @@ resource "oci_core_security_list" "dev" {
 }
 
 resource "oci_core_subnet" "dev" {
-  compartment_id             = var.compartment_id
+  compartment_id             = local.compartment_id
   vcn_id                     = oci_core_vcn.dev.id
   cidr_block                 = "10.72.1.0/24"
   display_name               = "liquiditygraph-dev"
@@ -116,7 +125,7 @@ resource "oci_core_subnet" "dev" {
 
 resource "oci_core_instance" "dev" {
   availability_domain = var.availability_domain
-  compartment_id      = var.compartment_id
+  compartment_id      = local.compartment_id
   display_name        = "liquiditygraph-dev"
   shape               = "VM.Standard.E5.Flex"
   freeform_tags       = local.tags
@@ -154,7 +163,7 @@ resource "oci_core_instance" "dev" {
 
 resource "oci_core_volume" "data" {
   availability_domain = var.availability_domain
-  compartment_id      = var.compartment_id
+  compartment_id      = local.compartment_id
   display_name        = "liquiditygraph-data"
   size_in_gbs         = var.data_volume_gb
   vpus_per_gb         = 0
@@ -168,7 +177,7 @@ resource "oci_core_volume_attachment" "data" {
 }
 
 resource "oci_objectstorage_bucket" "artifacts" {
-  compartment_id = var.compartment_id
+  compartment_id = local.compartment_id
   namespace      = data.oci_objectstorage_namespace.selected.namespace
   name           = var.bucket_name
   access_type    = "NoPublicAccess"
@@ -179,11 +188,11 @@ resource "oci_objectstorage_bucket" "artifacts" {
 
 resource "oci_budget_budget" "development" {
   compartment_id = var.tenancy_id
-  display_name   = "LiquidityGraph development USD 225"
+  display_name   = "LiquidityGraph-development-USD-225"
   amount         = 225
   reset_period   = "MONTHLY"
   target_type    = "COMPARTMENT"
-  targets        = [var.compartment_id]
+  targets        = [local.compartment_id]
   freeform_tags  = local.tags
 }
 

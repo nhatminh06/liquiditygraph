@@ -7,15 +7,6 @@ variable "tenancy_id" {
   }
 }
 
-variable "compartment_id" {
-  type        = string
-  description = "Explicitly selected existing compartment for LiquidityGraph resources."
-  validation {
-    condition     = startswith(var.compartment_id, "ocid1.compartment.")
-    error_message = "Provide an existing compartment OCID."
-  }
-}
-
 variable "region" {
   type        = string
   description = "Subscribed OCI region confirmed by account preflight."

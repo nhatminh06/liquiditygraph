@@ -25,3 +25,20 @@ if ! grep -Fq "UUID=$uuid " /etc/fstab; then
 fi
 mount "$mountpoint"
 install -d -m 0750 -o ubuntu -g ubuntu "$mountpoint/datasets"
+install -d -m 0755 "$mountpoint/k3s-storage"
+
+config=/etc/rancher/k3s/config.yaml
+[[ -f "$config" ]] || { echo "K3s config is missing: $config" >&2; exit 2; }
+if grep -q '^default-local-storage-path:' "$config"; then
+  grep -Fxq "default-local-storage-path: \"$mountpoint/k3s-storage\"" "$config" || {
+    echo "K3s storage path differs; refusing to change it" >&2; exit 2;
+  }
+else
+  printf 'default-local-storage-path: "%s/k3s-storage"\n' "$mountpoint" >> "$config"
+fi
+install -d -m 0755 /etc/systemd/system/k3s.service.d
+printf '[Unit]\nRequiresMountsFor=%s\n' "$mountpoint" > /etc/systemd/system/k3s.service.d/data-volume.conf
+systemctl daemon-reload
+systemctl restart k3s
+k3s kubectl -n kube-system rollout restart deployment/local-path-provisioner
+k3s kubectl -n kube-system rollout status deployment/local-path-provisioner --timeout=120s

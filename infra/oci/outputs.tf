@@ -5,7 +5,7 @@ output "instance_public_ip" {
   value = oci_core_instance.dev.public_ip
 }
 output "compartment_id" {
-  value = var.compartment_id
+  value = oci_identity_compartment.development.id
 }
 output "data_volume_id" {
   value = oci_core_volume.data.id
