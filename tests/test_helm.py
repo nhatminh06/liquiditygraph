@@ -25,6 +25,29 @@ def set_value(key: str, value: str) -> tuple[str, str]:
 
 
 @pytest.mark.skipif(not shutil.which("helm"), reason="Helm is not installed")
+def test_inference_hpa_is_bounded():
+    base = (
+        *set_value("profile", "inference"),
+        *set_value("components.inference", "true"),
+        *set_value("app.modelSha256", "a" * 64),
+        *set_value("autoscaling.inference.enabled", "true"),
+    )
+    result = render(*base)
+    assert result.returncode == 0, result.stderr
+    hpa = next(
+        item
+        for item in yaml.safe_load_all(result.stdout)
+        if item and item["kind"] == "HorizontalPodAutoscaler"
+    )
+    assert hpa["spec"]["maxReplicas"] == 2
+    assert hpa["spec"]["metrics"][0]["resource"]["name"] == "cpu"
+    assert (
+        render(*base, *set_value("autoscaling.inference.maxReplicas", "3")).returncode
+        != 0
+    )
+
+
+@pytest.mark.skipif(not shutil.which("helm"), reason="Helm is not installed")
 def test_profiles_render_empty_until_explicit_activation():
     for profile in (
         "none",
@@ -88,7 +111,7 @@ def test_streaming_contracts():
     result = render(*args)
     assert result.returncode == 0, result.stderr
     docs = [d for d in yaml.safe_load_all(result.stdout) if d]
-    assert len(docs) == 14
+    assert len(docs) == 16
     assert {d["kind"] for d in docs} == {
         "ServiceAccount",
         "Service",
@@ -233,7 +256,7 @@ def test_direct_inference_has_namespace_network_policy():
     )
     assert result.returncode == 0, result.stderr
     docs = [d for d in yaml.safe_load_all(result.stdout) if d]
-    assert sum(d["kind"] == "NetworkPolicy" for d in docs) == 2
+    assert sum(d["kind"] == "NetworkPolicy" for d in docs) == 3
     assert not any(d["kind"] == "Secret" for d in docs)
     pod = next(d for d in docs if d["kind"] == "Deployment")["spec"]["template"]["spec"]
     assert pod["imagePullSecrets"] == [{"name": "ghcr-pull"}]

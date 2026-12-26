@@ -1,0 +1,133 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: oci-prometheus-config
+  namespace: liquiditygraph
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+    scrape_configs:
+      - job_name: inference
+        static_configs:
+          - targets: [liquiditygraph-inference:8000]
+      - job_name: materializer
+        static_configs:
+          - targets: [liquiditygraph-materializer:8082]
+      - job_name: flink-jobmanager
+        static_configs:
+          - targets: [liquiditygraph-flink:9249]
+      - job_name: flink-taskmanager
+        static_configs:
+          - targets: [liquiditygraph-flink-metrics:9249]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oci-prometheus
+  namespace: liquiditygraph
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: oci-prometheus}
+  template:
+    metadata:
+      labels: {app: oci-prometheus}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: prometheus
+          image: docker.io/prom/prometheus@sha256:29c1e0b48ad816750245dea3d65ac3ce57dda30547e67b1e9a5176e2953cc4dc
+          args: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=24h, --storage.tsdb.retention.size=512MB]
+          ports: [{containerPort: 9090}]
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus, readOnly: true}
+            - {name: data, mountPath: /prometheus}
+      volumes:
+        - name: config
+          configMap: {name: oci-prometheus-config}
+        - name: data
+          emptyDir: {sizeLimit: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: oci-prometheus, namespace: liquiditygraph}
+spec:
+  type: ClusterIP
+  selector: {app: oci-prometheus}
+  ports: [{port: 9090, targetPort: 9090}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: oci-grafana-config, namespace: liquiditygraph}
+data:
+  datasource.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://oci-prometheus:9090
+        isDefault: true
+  provider.yaml: |
+    apiVersion: 1
+    providers:
+      - name: LiquidityGraph
+        type: file
+        updateIntervalSeconds: 30
+        options:
+          path: /var/lib/grafana/dashboards
+  dashboard.json: |
+    {"uid":"liquiditygraph","title":"LiquidityGraph streaming","schemaVersion":39,"panels":[{"id":1,"type":"timeseries","title":"API requests","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"sum(rate(lg_requests_total[5m]))"}],"gridPos":{"x":0,"y":0,"w":12,"h":8}},{"id":2,"type":"timeseries","title":"API errors","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"sum(rate(lg_requests_total{status=~\"5..\"}[5m]))"}],"gridPos":{"x":12,"y":0,"w":12,"h":8}}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: oci-grafana, namespace: liquiditygraph}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: oci-grafana}
+  template:
+    metadata:
+      labels: {app: oci-grafana}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: grafana
+          image: docker.io/grafana/grafana@sha256:2175aaa91c96733d86d31cf270d5310b278654b03f5718c59de12a865380a31f
+          env:
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "false"}
+            - {name: GF_SECURITY_ADMIN_PASSWORD__FILE, value: /run/secrets/admin-password}
+          ports: [{containerPort: 3000}]
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/grafana}
+            - {name: dashboards, mountPath: /var/lib/grafana/dashboards, readOnly: true}
+            - {name: datasource, mountPath: /etc/grafana/provisioning/datasources, readOnly: true}
+            - {name: provider, mountPath: /etc/grafana/provisioning/dashboards, readOnly: true}
+            - {name: password, mountPath: /run/secrets, readOnly: true}
+      volumes:
+        - name: data
+          emptyDir: {sizeLimit: 256Mi}
+        - name: dashboards
+          configMap: {name: oci-grafana-config, items: [{key: dashboard.json, path: dashboard.json}]}
+        - name: datasource
+          configMap: {name: oci-grafana-config, items: [{key: datasource.yaml, path: datasource.yaml}]}
+        - name: provider
+          configMap: {name: oci-grafana-config, items: [{key: provider.yaml, path: provider.yaml}]}
+        - name: password
+          secret: {secretName: oci-grafana-admin}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: oci-grafana, namespace: liquiditygraph}
+spec:
+  type: ClusterIP
+  selector: {app: oci-grafana}
+  ports: [{port: 3000, targetPort: 3000}]

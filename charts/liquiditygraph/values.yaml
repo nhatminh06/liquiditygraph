@@ -36,6 +36,11 @@ app:
   start: ""
   seed: 42
   count: 1000
+autoscaling:
+  inference:
+    enabled: false
+    maxReplicas: 2
+    cpuUtilization: 60
 mlLifecycle:
   airflowPostgresSecret: ""
   mlflowPostgresSecret: ""

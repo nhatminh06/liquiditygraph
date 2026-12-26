@@ -59,3 +59,29 @@ spec:
         - {protocol: UDP, port: 53}
         - {protocol: TCP, port: 53}
 {{- end }}
+{{- if or .Values.components.inference .Values.components.materializer .Values.components.flink }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-monitoring-scrape
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/name: liquiditygraph
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: oci-prometheus}
+      ports:
+        - {protocol: TCP, port: 8000}
+        - {protocol: TCP, port: 8082}
+        - {protocol: TCP, port: 9249}
+    - from:
+        - podSelector:
+            matchLabels: {app: oci-inference-nginx}
+      ports:
+        - {protocol: TCP, port: 8000}
+{{- end }}

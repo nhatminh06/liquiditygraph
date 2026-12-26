@@ -18,6 +18,7 @@
     }},
     "redis": {"type": "object", "properties": {"secretName": {"type": "string"}, "configKey": {"type": "string"}}},
     "flink": {"type": "object", "additionalProperties": false, "properties": {"localCheckpoint": {"type": "boolean"}}},
+    "autoscaling": {"type": "object", "properties": {"inference": {"type": "object", "properties": {"enabled": {"type": "boolean"}, "maxReplicas": {"type": "integer", "minimum": 1, "maximum": 2}, "cpuUtilization": {"type": "integer", "minimum": 1, "maximum": 100}}}}},
     "app": {"type": "object", "properties": {
       "onlineInference": {"type": "boolean"},
       "materializerSecretName": {"type": "string"}, "inferenceSecretName": {"type": "string"},

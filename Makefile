@@ -20,6 +20,11 @@ check:
 helm-schema:
 	.venv/bin/python scripts/helm_schema.py
 
+.PHONY: oci-resource-check
+oci-resource-check:
+	helm template liquiditygraph charts/liquiditygraph -n liquiditygraph -f .build/oci-m3/values.yaml > .build/oci-m3/resource-render.yaml
+	.venv/bin/python scripts/oci_resource_budget.py .build/oci-m3/resource-render.yaml
+
 .PHONY: argocd-schema
 argocd-schema:
 	UV_CACHE_DIR="$(CURDIR)/.build/uv-cache" uv run --locked python scripts/argocd_schema.py
