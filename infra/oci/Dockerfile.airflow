@@ -1,0 +1,10 @@
+FROM cogniflow-airflow:s21-20261222@sha256:eb67e9a9658614c409415e4e5aec42c9af586357870a1aac7ca80faa81cda624
+USER root
+RUN apk add --no-cache bash=5.3.9-r1
+COPY extra /opt/airflow/lib/python3.11/site-packages
+COPY liquiditygraph /app/liquiditygraph
+COPY dags /app/orchestration/dags
+RUN mkdir -p /app/.build && ln -s /opt/airflow /app/.venv && chown -R 50000:50000 /app
+WORKDIR /app
+ENV PYTHONPATH=/app LG_PROJECT_ROOT=/app
+USER 50000:50000

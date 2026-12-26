@@ -8,13 +8,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
-from sklearn.ensemble import HistGradientBoostingClassifier
-from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
-from threadpoolctl import threadpool_limits
 
-from .evaluation import metrics
 from .features import training_rows
 from .generator import Config, generate
 
@@ -128,6 +122,14 @@ def run_experiment(
     expected_sha256=None,
     dvc_identity=None,
 ):
+    from sklearn.ensemble import HistGradientBoostingClassifier
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+    from threadpoolctl import threadpool_limits
+
+    from .evaluation import metrics
+
     if dataset is not None and not dvc_identity:
         raise ValueError("missing DVC identity")
     rows = (
@@ -285,6 +287,10 @@ def load_artifact(path, trusted=False):
 
 
 def evaluate(path, trusted=False):
+    from threadpoolctl import threadpool_limits
+
+    from .evaluation import metrics
+
     payload = load_artifact(path, trusted)
     report = json.loads((Path(path) / "metadata.json").read_text())
     rows = build_dataset(

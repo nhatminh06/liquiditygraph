@@ -1,0 +1,44 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: delta-persistence-readback
+  namespace: lg-batch
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 90
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 1001
+        runAsGroup: 1001
+      containers:
+      - name: delta
+        image: docker.io/library/liquiditygraph-delta@sha256:ce20e6315ca412cd435ab0101b8c99491081bb33b5f1bf418ca831e93d545f61
+        imagePullPolicy: Never
+        args:
+        - read
+        - /data/delta-10000
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 250m
+            memory: 1Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: data
+          mountPath: /data
+          readOnly: true
+      volumes:
+      - name: data
+        hostPath:
+          path: /srv/liquiditygraph/data/drift-qualification
+          type: Directory
