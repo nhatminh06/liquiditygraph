@@ -69,3 +69,5 @@ terraform -chdir=infra/oci show ../../.build/oci-destroy.tfplan
 # After separate owner approval and deliberate bucket cleanup only:
 terraform -chdir=infra/oci apply ../../.build/oci-destroy.tfplan
 ```
+
+OCI Delta qualification uses `scripts/oci_delta.py` with delta-rs 1.2.1 and PyArrow 27.0.0. The bounded `write` operation creates 10,000 synthetic records; `read` verifies schema, integer-cent total, row count and history. Use a new table path for writes. Arrow 22.0.0 threaded readback reproduced exit 134 in three independent processes; non-threaded dataset scans exited cleanly in all three. Two separate OCI reader pods subsequently verified the persisted table with exit 0. The qualification table is outside the protected PVC directories. Evidence is in `.build/oci-fasttrack-phase2/delta-10000.jsonl` and `delta-pod-readbacks.txt`; this does not qualify Spark or MinIO integration.
