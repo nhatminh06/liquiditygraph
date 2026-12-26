@@ -1,0 +1,25 @@
+#cloud-config
+package_update: true
+package_upgrade: true
+packages:
+  - ca-certificates
+  - curl
+  - git
+  - jq
+  - sysstat
+  - util-linux
+write_files:
+  - path: /etc/rancher/k3s/config.yaml
+    owner: root:root
+    permissions: '0600'
+    content: |
+      disable:
+        - traefik
+        - servicelb
+      write-kubeconfig-mode: "0600"
+      node-label:
+        - "project=liquiditygraph"
+runcmd:
+  - [bash, -ec, 'curl -fsSL https://get.k3s.io -o /tmp/install-k3s.sh && INSTALL_K3S_VERSION="v1.35.12+k3s1" sh /tmp/install-k3s.sh && rm -f /tmp/install-k3s.sh']
+  - [bash, -ec, 'curl -fsSL https://get.helm.sh/helm-v3.22.0-linux-amd64.tar.gz -o /tmp/helm.tgz && echo "1e4ab49e429626cf6c6958d914248b78c9730803c2751b87627e171dc800e7bb  /tmp/helm.tgz" | sha256sum -c - && tar -xzf /tmp/helm.tgz -C /tmp linux-amd64/helm && install -m 0755 /tmp/linux-amd64/helm /usr/local/bin/helm && rm -rf /tmp/helm.tgz /tmp/linux-amd64']
+  - [systemctl, enable, --now, sysstat]
