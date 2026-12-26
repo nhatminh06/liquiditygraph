@@ -36,6 +36,18 @@ def plan(target_bytes: int, row_bytes: int, partition_rows: int, output: Path):
         "partitions": partitions,
         "seed": config.seed,
         "temporary_space_required_bytes": estimated,
+        "physical_storage_budget_bytes": {
+            "retained_raw_jsonl": estimated,
+            "initial_delta_data": estimated,
+            "retained_previous_delta_version": estimated,
+            "processing_scratch": estimated,
+            "transaction_logs_and_manifests": max(1024**3, estimated // 100),
+            "protected_free_reserve": 30 * 1024**3,
+        },
+        "physical_free_required_bytes": 4 * estimated
+        + max(1024**3, estimated // 100)
+        + 30 * 1024**3,
+        "compression_assumption": "none; replace only with measured physical bytes",
         "available_local_space_bytes": free,
         "generation_enabled": False,
     }
