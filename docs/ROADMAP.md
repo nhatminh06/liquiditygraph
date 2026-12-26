@@ -39,9 +39,9 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 | I | Notebook-based EDA, preprocessing, modeling and deployment preparation | M1 | Four reproducible notebooks or clearly separated sections | Planned |
 | I | GitHub feature branches, pull requests and documentation | M4 | Reviewed PR and updated docs | Planned |
 | II | Genuine MinIO | M2 | Provenance and persistence test | BLOCKED: AIStor Free license is unavailable; its 19 HIGH findings also need exact-digest approval before deployment. |
-| II | Trino | M2 | Query Delta table | BLOCKED: Trino 484 has 24 HIGH and 2 CRITICAL in its optional Kafka plugin; a Delta-only derived image with Kafka clients 4.3.2 is unbuilt and unqualified. |
+| II | Trino | M2 | Query Delta table | OCI bounded runtime PASS: approved Trino484 queried Spark-generated Delta tables; counts, distinct IDs, integer amount totals and schema matched independent references. |
 | II | Delta Lake | M2 | Read/write and schema test | OCI runtime PASS: 10,000 synthetic rows, schema and integer-cent total verified; two fresh-pod readbacks and clean exits passed (Deltalake 1.2.1 / PyArrow 27.0.0). |
-| II | Spark batch processing | M2 | Deterministic batch output | BLOCKED: Spark 4.3.0 scan reports 983 HIGH/59 CRITICAL; 57 CRITICALs are linux-libc-dev header artifacts, while Derby 10.16.1.1 and Netty 4.2.13 runtime dependencies need patches and qualification. |
+| II | Spark batch processing | M2 | Deterministic batch output | OCI bounded runtime PASS: Spark4.1.4/Delta4.3.0 processed268,435,719 physical bytes across two existing partitions, producing1,091,693 unique transactions with independent amount-total parity. Full100GiB processing remains unqualified. |
 | II | Kafka or qualifying broker | M3 | Replayable event log | Planned |
 | II | Flink streaming with window processing | M3 | Late-event window test | Planned |
 | II | Airflow orchestration | M2 | DAG retry evidence | OCI Airflow 3.4 scheduler PASS: two successful DAG runs with all four tasks ordered and successful; generated artifacts verified. Spark/MinIO/Trino integrations remain deferred. |
