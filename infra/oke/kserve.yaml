@@ -1,0 +1,43 @@
+# OKE-only private predictor; reuse the exact qualified bundled model.
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: liquiditygraph
+  namespace: kserve
+  labels:
+    networking.knative.dev/visibility: cluster-local
+  annotations:
+    serving.kserve.io/deploymentMode: Knative
+    autoscaling.knative.dev/window: 60s
+    queue.sidecar.serving.knative.dev/cpu-resource-request: 10m
+    queue.sidecar.serving.knative.dev/cpu-resource-limit: 25m
+    queue.sidecar.serving.knative.dev/memory-resource-limit: 128Mi
+spec:
+  predictor:
+    minReplicas: 0
+    maxReplicas: 1
+    imagePullSecrets:
+      - name: ocir-pull
+    containers:
+      - name: kserve-container
+        image: ord.ocir.io/axn1bzjvniqc/liquiditygraph/inference@sha256:07a10e57bf7b097e764dd7231989f5e0de5a51137e5c7c72c101292f242c5323
+        command: [python, -m, uvicorn, 'liquiditygraph.api:app_factory', --factory, --host, 0.0.0.0, --port, '8000', --workers, '1']
+        ports:
+          - containerPort: 8000
+        env:
+          - name: LG_REGISTRY
+            value: bundle
+          - name: LG_DOWNLOAD
+            value: /app/model
+          - name: LG_EXPECTED_MODEL_SHA256
+            value: 6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949
+        resources:
+          requests: {cpu: 50m, memory: 256Mi}
+          limits: {cpu: 150m, memory: 1Gi}
+        readinessProbe:
+          httpGet: {path: /readyz, port: 8000}
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL]}

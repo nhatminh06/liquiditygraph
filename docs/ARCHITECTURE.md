@@ -2,10 +2,16 @@
 
 ```mermaid
 flowchart LR
-  Owner[Owner via trusted SSH] --> VM[Existing OCI E5 VM / private K3s API]
-  subgraph OCI[Existing OCI infrastructure]
-    OS[Private OCI Object Storage: 100 GiB / 800 objects]
-    subgraph K3S[Single-node K3s: sequential profiles]
+  Owner[Owner via trusted SSH] --> OldVM[Original OCI E5 VM / private K3s API]
+  Owner --> OKEAPI[Private OKE API through trusted tunnel]
+  subgraph OCI[Existing OCI tenancy and private Object Storage]
+    OS[Private Object Storage: 100 GiB / 800 objects]
+    subgraph K3S[Original single-node K3s — frozen, not cut over]
+      K3SCore[Historical streaming and observability releases]
+      K3SPVC[Protected Kafka / Redis / Flink PVCs]
+      K3SCore --- K3SPVC
+    end
+    subgraph OKE[New private single-worker OKE — sequential candidate profiles]
       Producer[Synthetic producer] --> Kafka[Kafka persistent log]
       Kafka --> Flink[Flink event-time windows]
       Flink --> Features[Kafka feature topic]
@@ -17,32 +23,32 @@ flowchart LR
       Adapter --> Eventing[Private Knative Eventing channel]
       Auth[Private NGINX authentication] --> API
       Airflow[Finite Airflow scheduler] --> Spark[Spark / Delta batch stage]
-      Spark --> Delta[Delta tables on attached data volume]
+      Spark --> Delta[Delta tables on retained batch PVC]
       Delta --> Trino[Private Trino SQL]
       DVC[DVC identity: 7200 training rows] --> Hera[Hera-authored Argo DAG]
       Hera --> Train[Preprocess / train / evaluate]
       Train --> MLflow[Private MLflow registry and artifacts]
       Bundle[Qualified model bundle] --> API
-      Bundle --> KServe[Private KServe / Knative / Kourier]
+      Bundle --> KServe[Private KServe / Knative Serving / Kourier]
       API --> Observability[Prometheus / Grafana / Loki / Tempo]
       DVC -. bounded reference sample .-> Drift[Deterministic Evidently qualification]
-      PVC[Protected Kafka / Redis / Flink PVCs]
       TrainingPVC[Dedicated training artifact PVC]
       Train --> TrainingPVC
     end
     OS --> Stage[Bounded checksum-verified partition staging]
     Stage --> Spark
   end
-  VM --> K3S
+  OldVM --> K3S
+  OKEAPI --> OKE
 ```
 
-The batch edge uses staged local partitions, not native Spark-to-OCI access. The model bundle is checksum-qualified; training creates a candidate in MLflow and does not automatically promote it into inference. The diagram shows accepted components, not simultaneous activation. Public observations, synthetic transactions and simulated exposures remain distinct; synthetic metrics establish software behavior only.
+The batch edge uses staged local partitions, not native Spark-to-OCI access. The model bundle is checksum-qualified; training creates a candidate in MLflow and does not automatically promote it into inference. The OKE chain uses fresh synthetic input and shares no historical Kafka offsets or Redis snapshots with the frozen K3s cluster. The diagram shows accepted components, not simultaneous activation. Public observations, synthetic transactions and simulated exposures remain distinct; synthetic metrics establish software behavior only.
 
 ## Delivery and operations
 
-OCI is the actual cloud qualification target. Streaming Helm revision1 and observability revision10 are frozen; the existing local kind cluster and GCP Terraform are preserved. `scripts/oci_workload_profile.py` operates only through trusted OCI SSH and changes independent replica profiles. Streaming and observability remain active; serving adds KServe dependencies, batch restores Trino and uses finite Airflow/Spark stages, and training adds the namespace-only Argo controller with sequential tasks. Maximum OCI workload limits are6CPU/24GiB with30GiB free disk reserve. Local limits remain8GiB containers and40GiB project storage. The activation check counts draining Pods but is not a permanent aggregate controller; do not combine independent load/HPA trials.
+OCI is the actual cloud qualification target. Original K3s Helm revisions1 and10 remain frozen; the new private OKE candidate is deployed separately. `scripts/oci_workload_profile.py` is the original K3s-only helper and does not operate OKE. The OKE batch selection keeps Trino Ready and scales Flink JM/TM, materializer and Hera controller to0; KServe predictor replicas remain Knative-autoscaler-owned. OKE limits are6CPU/24GiB aggregate workload limits with30GiB free disk reserve; current observed Pod limits are5.3CPU/20.5GiB. Local limits remain8GiB containers and40GiB project storage. No cutover, old-VM retirement or automated OCI profile switcher is claimed.
 
-All application endpoints are private. Runtime artifacts, scans, SBOMs, approvals, Terraform state and datasets remain outside Git. Production gates remain strict; digest-specific educational exceptions expire January21,2027. No public endpoint, new infrastructure, push, merge or automatic deployment is authorized by documentation. Full application Helm reconciliation remains deferred after failed upgrades; the live image/OTLP values must be preserved during any separately reviewed maintenance. Local GitOps acceptance is historical and does not imply OCI GitOps reconciliation.
+All application endpoints are private. Runtime artifacts, scans, SBOMs, approvals, Terraform state and datasets remain outside Git. Production gates remain strict; digest-specific educational exceptions expire January21,2027. Argo CD and hosted OCI publication are not active: the current Argo CD image has unresolved findings, and the private migration branch/registry CI credentials are not remotely configured. No public endpoint, cutover, push, merge or automatic deployment is authorized by documentation. Full application Helm reconciliation remains deferred after failed upgrades; accepted values must be preserved during separately reviewed maintenance. Local GitOps acceptance is historical and does not imply OCI GitOps reconciliation.
 
 The sections below preserve milestone decisions and historical qualification evidence. Later dated entries supersede earlier blocked/planned statuses. Current reproducible operations and acceptance boundaries are consolidated in [README](../README.md).
 
@@ -1236,4 +1242,10 @@ M5.2 runtime acceptance supersedes the initial disk blocker: after exact device/
 
 Policy enforcement is upstream kube-routerv2.12.1 firewall-only, not Calico beside Flannel (explicitly unsupported by Oracle). CNI installation, routing and service proxy are disabled; RBAC is read-only and limits250m/256Mi. The owner approved its exact digest and38 HIGH-only development finding set through2027-01-21, with0 CRITICAL and no match in the current CISA KEV feed. Host-privileged parser/local execution risk remains. Existing production policy still rejects those exceptions. Tests prove real ingress allow/deny and egress denial with DNS allowed. Original K3s controllers, Helm revisions1/10 and protected persistent data remain untouched. Future OKE profile sizing must account for this controller and managed-system headroom; no claim of full application migration or cutover is implied by infrastructure acceptance.
 
-M5 candidate Helm adaptation: original defaults remain GHCR/local-profile compatible; explicit OKE overlay supplies private OCIR digests, configurable pull Secret,50Gi retained CSI claims and distinct inference/materializer image identities. Single-node RWO is intentional, not RWX/HA. Kafka uses a subdirectory to avoid ext4 lost+found; candidate KRaft metadata was preserved by atomic same-filesystem renames after stopping only the new broker. Flink checkpoint behavior remains file:///state/checkpoints with its original interval; no live old savepoint or historic restore claim. Five fresh candidate predictions matched independent model probabilities, and real server/prediction spans correlated with Loki records. Current authoritative accepted platform is still K3s; OKE is a candidate with remaining migration/GitOps/profile gates. Grafana slim automatic plugin downloads exceeded scratch; the OKE generator now disables them and does not claim dashboard acceptance without separately qualified plugin artifacts. No automatic deployment promotion or cutover was introduced.
+M5 early OKE candidate note (2026-12-27, superseded by the runtime addendum below): original chart defaults remain GHCR/local-profile compatible; explicit OKE overlay supplies private OCIR digests, configurable pull Secret,50Gi retained CSI claims and distinct inference/materializer image identities. Single-node RWO is intentional, not RWX/HA. Kafka uses a subdirectory to avoid ext4 lost+found; candidate KRaft metadata was preserved by atomic same-filesystem renames after stopping only the new broker. Flink checkpoint behavior remains file:///state/checkpoints with its original interval; no live old savepoint or historic restore claim. The Grafana plugin/download and KServe acceptance blockers in this earlier note were subsequently resolved as described below. No automatic deployment promotion or cutover was introduced.
+
+**M5.2 OKE runtime addendum (2026-12-27):** the new candidate has actual bounded acceptance for private monitoring, batch, training and serving. Observability release revision3 has3 intended Prometheus targets UP; authenticated Grafana dashboard/query succeeded with the signature-verified Prometheus datasource plugin. Airflow run `oci-dataset-1` orchestrated Spark4.1.4/Delta4.3.0 over2,657,345 fresh input bytes/10,000 rows and Trino484 verified10,000 rows,10,000 distinct IDs and503,736 integer cents. This is separate from the stored107,374,182,613-byte/800-object dataset and the earlier1,091,693-row/268,435,719-byte batch qualification; the entire stored dataset was not processed. Hera's real preprocessing→training→evaluation→MLflow registration used the DVC7,200-row dataset and produced model version1/run `d5f765b8c72e4ceea4b89976c41513de`, validation F1=0.8732782369146006 and model SHA-256 `6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949`.
+
+Private OKE KServe returned parity predictions for model `liquiditygraph-logistic` version1, automatically scaled to zero, then cold-started a replacement Pod in8.223 seconds. A fresh inference-derived synthetic anomaly CloudEvent traversed the private Knative InMemoryChannel and reached its receiver with matching event ID and decision-payload SHA-256. That channel is in-memory/best-effort; no durable or exactly-once claim is made. After the serving test, Trino was restored1/1 Ready. A Trino Pod restart erased filesystem-catalog schema/table registration but not the Delta files on the retained PVC; the existing Airflow registration steps restored SQL access and the independent query again returned `[10000,10000,503736]`. Current Pod limits are5.3CPU/20,992MiB; node working set6,166,540,288 bytes and free filesystem68,317,036,544 bytes. Every OKE Service is ClusterIP/ExternalName; no public Service exists.
+
+The original K3s Helm releases remain revision1/10 and its Kafka/Redis/Flink PVC identities were reconfirmed read-only. OKE uses fresh synthetic runs; historical K3s Kafka offsets, Redis snapshots and Flink state were not migrated. Current OKE selection is batch with Trino Ready, Flink JM/TM/materializer0 and Hera controller0. Argo CD and hosted OCI publication remain blocked: the candidate Argo CD3.6.7 image has14 HIGH/1 CRITICAL and no exception; private branch/registry publishing credentials are not configured. MinIO still requires the owner-provided AIStor license path. Full KFP still requires qualification/approval for its27 HIGH API findings and supporting images; standalone Hera is not KFP. Evidence is ignored under `.build/m5/`; no cloud cutover, old-VM retirement, push or merge is claimed.

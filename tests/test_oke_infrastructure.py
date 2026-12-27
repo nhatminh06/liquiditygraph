@@ -165,3 +165,28 @@ def test_platform_renderer_preserves_digests_and_removes_public_services():
         render(yaml.safe_dump_all(objects), {original: {"remote": remote[:-1] + "b"}})
     with pytest.raises(ValueError, match="runtime image"):
         render(yaml.safe_dump_all(objects), {})
+
+
+def test_kserve_uses_private_digest_pinned_zero_scale_candidate():
+    service = documents("kserve.yaml")[0]
+    assert service["kind"] == "InferenceService"
+    assert service["metadata"]["namespace"] == "kserve"
+    assert service["metadata"]["labels"]["networking.knative.dev/visibility"] == (
+        "cluster-local"
+    )
+    predictor = service["spec"]["predictor"]
+    assert predictor["minReplicas"] == 0
+    assert predictor["maxReplicas"] == 1
+    assert predictor["imagePullSecrets"] == [{"name": "ocir-pull"}]
+    container = predictor["containers"][0]
+    assert container["image"] == (
+        "ord.ocir.io/axn1bzjvniqc/liquiditygraph/inference@sha256:"
+        "07a10e57bf7b097e764dd7231989f5e0de5a51137e5c7c72c101292f242c5323"
+    )
+    env = {item["name"]: item["value"] for item in container["env"]}
+    assert env["LG_EXPECTED_MODEL_SHA256"] == (
+        "6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949"
+    )
+    assert container["resources"]["limits"] == {"cpu": "150m", "memory": "1Gi"}
+    assert container["securityContext"]["runAsUser"] == 10001
+    assert container["securityContext"]["allowPrivilegeEscalation"] is False
