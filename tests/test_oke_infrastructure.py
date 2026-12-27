@@ -98,3 +98,70 @@ def test_plugin_checksum_is_required_before_writing(tmp_path):
         install(tmp_path, wrong_archive)
     assert calls[0][1] == 30
     assert not list(tmp_path.iterdir())
+
+
+def test_training_and_registry_remain_private_and_csi_backed():
+    for name in ["mlflow.yaml", "hera-runtime.yaml"]:
+        for item in documents(name):
+            if item["kind"] == "Service":
+                assert item["spec"].get("type", "ClusterIP") == "ClusterIP"
+            if item["kind"] == "PersistentVolumeClaim":
+                assert item["spec"]["storageClassName"] == "liquiditygraph-retain"
+                assert item["spec"]["resources"]["requests"]["storage"] == "50Gi"
+            if item["kind"] == "Deployment":
+                pod = item["spec"]["template"]["spec"]
+                assert pod["imagePullSecrets"] == [{"name": "ocir-pull"}]
+                assert all(
+                    c["image"].startswith("ord.ocir.io/") and "@sha256:" in c["image"]
+                    for c in pod["containers"]
+                )
+                assert not any("hostPath" in v for v in pod.get("volumes", []))
+                if item["metadata"]["name"] == "mlflow":
+                    assert (
+                        pod["containers"][0]["resources"]["limits"]["memory"] == "4Gi"
+                    )
+                    env = {x["name"]: x["value"] for x in pod["containers"][0]["env"]}
+                    assert env["OPENBLAS_NUM_THREADS"] == "1"
+                if item["metadata"]["name"] == "workflow-controller":
+                    assert item["spec"]["replicas"] == 0
+                    assert "--namespaced" in pod["containers"][0]["args"]
+
+
+def test_platform_renderer_preserves_digests_and_removes_public_services():
+    import pytest
+
+    from infra.oke.render_platform import render
+
+    original = "example.com/controller@sha256:" + "a" * 64
+    remote = "ord.ocir.io/test/controller@sha256:" + "a" * 64
+    objects = [
+        {
+            "apiVersion": "v1",
+            "kind": "Service",
+            "spec": {
+                "type": "LoadBalancer",
+                "externalTrafficPolicy": "Local",
+                "ports": [{"port": 80, "nodePort": 30000}],
+            },
+        },
+        {
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "spec": {
+                "replicas": 3,
+                "template": {
+                    "spec": {"containers": [{"name": "controller", "image": original}]}
+                },
+            },
+        },
+    ]
+    result = render(yaml.safe_dump_all(objects), {original: {"remote": remote}})
+    assert result[0]["spec"] == {"type": "ClusterIP", "ports": [{"port": 80}]}
+    assert result[1]["spec"]["replicas"] == 1
+    pod = result[1]["spec"]["template"]["spec"]
+    assert pod["imagePullSecrets"] == [{"name": "ocir-pull"}]
+    assert pod["containers"][0]["image"] == remote
+    with pytest.raises(ValueError, match="digest"):
+        render(yaml.safe_dump_all(objects), {original: {"remote": remote[:-1] + "b"}})
+    with pytest.raises(ValueError, match="runtime image"):
+        render(yaml.safe_dump_all(objects), {})
