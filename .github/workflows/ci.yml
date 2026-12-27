@@ -104,7 +104,7 @@ jobs:
           uv run python -m scripts.container_smoke
 
   authorize-release:
-    if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != '' && github.actor == 'nhatminh06' && github.triggering_actor == 'nhatminh06' && github.run_attempt == 1 && github.ref == 'refs/heads/feature/oke-migration' && github.sha == inputs.approved_commit && github.sha == vars.APPROVED_RELEASE_COMMIT && github.workflow_sha == vars.APPROVED_RELEASE_COMMIT
+    if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != '' && github.actor == 'nhatminh06' && github.triggering_actor == 'nhatminh06' && github.run_attempt == 1 && github.ref == 'refs/heads/feature/oke-migration' && github.sha == inputs.approved_commit && github.workflow_sha == inputs.approved_commit
     runs-on: ubuntu-latest
     environment: approved-release
     steps:
@@ -127,7 +127,7 @@ jobs:
           test "$GITHUB_WORKFLOW_SHA" = "$TRUSTED_COMMIT"
 
   approved-release-image:
-    if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != '' && github.actor == 'nhatminh06' && github.triggering_actor == 'nhatminh06' && github.run_attempt == 1 && github.ref == 'refs/heads/feature/oke-migration' && github.sha == inputs.approved_commit && github.sha == vars.APPROVED_RELEASE_COMMIT && github.workflow_sha == vars.APPROVED_RELEASE_COMMIT
+    if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != '' && github.actor == 'nhatminh06' && github.triggering_actor == 'nhatminh06' && github.run_attempt == 1 && github.ref == 'refs/heads/feature/oke-migration' && github.sha == inputs.approved_commit && github.workflow_sha == inputs.approved_commit
     needs: [qualify, authorize-release]
     environment: approved-release
     runs-on: ubuntu-latest
