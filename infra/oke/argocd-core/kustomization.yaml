@@ -1,0 +1,162 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-cd/803c55c4f03d8800ec228b9c24dd302c23df2ec1/manifests/core-install.yaml
+namespace: argocd
+images:
+  - name: quay.io/argoproj/argocd
+    newName: quay.io/argoproj/argocd
+    digest: sha256:a7a33ec4006a976e962585ba7333777e5c065ba92e7860b4d5f8a91f6e826910
+  - name: public.ecr.aws/docker/library/redis
+    newName: ord.ocir.io/axn1bzjvniqc/liquiditygraph/redis
+    digest: sha256:301f882cecf327067e27bcb0057198772b91c9cdcb6d37d6971deebee5bea097
+patches:
+  - target:
+      kind: CustomResourceDefinition
+      name: applicationsets.argoproj.io
+    patch: |-
+      $patch: delete
+      apiVersion: apiextensions.k8s.io/v1
+      kind: CustomResourceDefinition
+      metadata:
+        name: applicationsets.argoproj.io
+  - target:
+      kind: ClusterRole
+      name: argocd-application-controller
+    patch: |-
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: ClusterRole
+      metadata:
+        name: argocd-application-controller
+  - target:
+      kind: ClusterRoleBinding
+      name: argocd-application-controller
+    patch: |-
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: ClusterRoleBinding
+      metadata:
+        name: argocd-application-controller
+  - target:
+      kind: ServiceAccount
+      name: argocd-applicationset-controller
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: argocd-applicationset-controller
+  - target:
+      kind: Role
+      name: argocd-applicationset-controller
+    patch: |-
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: Role
+      metadata:
+        name: argocd-applicationset-controller
+  - target:
+      kind: RoleBinding
+      name: argocd-applicationset-controller
+    patch: |-
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: argocd-applicationset-controller
+  - target:
+      kind: Service
+      name: argocd-applicationset-controller
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: argocd-applicationset-controller
+  - target:
+      kind: Deployment
+      name: argocd-applicationset-controller
+    patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: argocd-applicationset-controller
+  - target:
+      kind: NetworkPolicy
+      name: argocd-applicationset-controller-network-policy
+    patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: argocd-applicationset-controller-network-policy
+  - target:
+      kind: ConfigMap
+      name: argocd-cmd-params-cm
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: argocd-cmd-params-cm
+      data:
+        application.namespaces: argocd
+  - target:
+      kind: Role
+      name: argocd-application-controller
+    patch: |-
+      - op: replace
+        path: /rules
+        value:
+          - apiGroups: [""]
+            resources: ["configmaps", "events"]
+            verbs: ["create", "get", "list", "patch", "update", "watch"]
+          - apiGroups: ["argoproj.io"]
+            resources: ["applications", "applications/finalizers", "appprojects"]
+            verbs: ["get", "list", "patch", "update", "watch"]
+          - apiGroups: ["apps"]
+            resources: ["deployments", "replicasets"]
+            verbs: ["get", "list", "watch"]
+  - target:
+      kind: StatefulSet
+      name: argocd-application-controller
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests: {cpu: 100m, memory: 1Gi}
+          limits: {cpu: 200m, memory: 1536Mi}
+  - target:
+      kind: Deployment
+      name: argocd-repo-server
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests: {cpu: 100m, memory: 1Gi}
+          limits: {cpu: 200m, memory: 1536Mi}
+      - op: add
+        path: /spec/template/spec/initContainers/0/resources
+        value:
+          requests: {cpu: 25m, memory: 64Mi}
+          limits: {cpu: 50m, memory: 128Mi}
+  - target:
+      kind: Deployment
+      name: argocd-redis
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests: {cpu: 25m, memory: 128Mi}
+          limits: {cpu: 50m, memory: 256Mi}
+      - op: add
+        path: /spec/template/spec/imagePullSecrets
+        value:
+          - name: ocir-pull
+      - op: add
+        path: /spec/template/spec/initContainers/0/resources
+        value:
+          requests: {cpu: 25m, memory: 64Mi}
+          limits: {cpu: 50m, memory: 128Mi}

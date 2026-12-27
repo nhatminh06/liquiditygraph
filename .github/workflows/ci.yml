@@ -12,6 +12,9 @@ on:
         required: false
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   qualify:
     runs-on: ubuntu-latest
@@ -109,6 +112,9 @@ jobs:
       APPROVED_MODEL_VERSION: ${{ inputs.approved_model_version }}
       TRUSTED_REGISTRY: ${{ secrets.APPROVED_MLFLOW_REGISTRY }}
       MLFLOW_TRACKING_TOKEN: ${{ secrets.APPROVED_MLFLOW_TOKEN }}
+      OCIR_HOST: ord.ocir.io
+      OCIR_NAMESPACE: axn1bzjvniqc
+      OCIR_REPOSITORY: liquiditygraph/inference
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9
@@ -125,12 +131,57 @@ jobs:
           mkdir -p .build
           uv export --only-group inference --format requirements-txt --output-file .build/requirements.txt
           uv run python -m liquiditygraph.bundle --registry "$TRUSTED_REGISTRY" --name "$APPROVED_MODEL_NAME" --version "$APPROVED_MODEL_VERSION" --output .build/model
-      - name: Release build remains local; no publication
+      - name: Build and scan the release image before publication
+        id: security-scan
         run: |
-          docker build --build-arg REVISION="$GITHUB_SHA" -t liquiditygraph-inference:approved .
+          docker build --platform linux/amd64 --build-arg REVISION="$GITHUB_SHA" -t liquiditygraph-inference:approved .
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' liquiditygraph-inference:approved)" = linux/amd64
           curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 -o /tmp/trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
           echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  /tmp/trivy.tar.gz' | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/trivy-bin"
           tar -xzf /tmp/trivy.tar.gz -C "$RUNNER_TEMP/trivy-bin" trivy
-          "$RUNNER_TEMP/trivy-bin/trivy" image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 liquiditygraph-inference:approved
-          echo 'Image publication is a separately authorized operation'
+          "$RUNNER_TEMP/trivy-bin/trivy" image --format cyclonedx --output "$RUNNER_TEMP/liquiditygraph-sbom.cdx.json" liquiditygraph-inference:approved
+          "$RUNNER_TEMP/trivy-bin/trivy" image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --format json --output "$RUNNER_TEMP/liquiditygraph-trivy.json" liquiditygraph-inference:approved
+      - name: Retain release SBOM and vulnerability report
+        if: always() && steps.security-scan.outcome != 'skipped'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-security-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/liquiditygraph-sbom.cdx.json
+            ${{ runner.temp }}/liquiditygraph-trivy.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish immutable commit-tagged image to private OCIR
+        shell: bash
+        env:
+          OCIR_AUTH_USERNAME: ${{ secrets.OCIR_AUTH_USERNAME }}
+          OCIR_AUTH_TOKEN: ${{ secrets.OCIR_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$OCIR_AUTH_USERNAME"
+          test -n "$OCIR_AUTH_TOKEN"
+          image_repo="$OCIR_HOST/$OCIR_NAMESPACE/$OCIR_REPOSITORY"
+          image_tag="git-$GITHUB_SHA"
+          image_ref="$image_repo:$image_tag"
+          printf '%s' "$OCIR_AUTH_TOKEN" | docker login "$OCIR_HOST" --username "$OCIR_AUTH_USERNAME" --password-stdin
+          trap 'docker logout "$OCIR_HOST" >/dev/null 2>&1 || true' EXIT
+          inspect_err="$RUNNER_TEMP/ocir-tag-inspect.err"
+          if docker buildx imagetools inspect "$image_ref" >/dev/null 2>"$inspect_err"; then
+            echo "Refusing to overwrite existing OCIR tag $image_tag" >&2
+            exit 1
+          fi
+          if ! grep -Eqi 'manifest unknown|no such manifest|name unknown' "$inspect_err"; then
+            echo 'OCIR tag preflight failed for a reason other than an absent tag' >&2
+            sed -n '1,8p' "$inspect_err" >&2
+            exit 1
+          fi
+          push_log="$RUNNER_TEMP/ocir-push.log"
+          docker image tag liquiditygraph-inference:approved "$image_ref"
+          docker image push "$image_ref" 2>&1 | tee "$push_log"
+          pushed_digest="$(sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p' "$push_log" | tail -n 1)"
+          test -n "$pushed_digest"
+          docker buildx imagetools inspect --raw "$image_ref" > "$RUNNER_TEMP/ocir-manifest.json"
+          remote_digest="sha256:$(sha256sum "$RUNNER_TEMP/ocir-manifest.json" | cut -d ' ' -f 1)"
+          test "$pushed_digest" = "$remote_digest"
+          printf 'Published and verified immutable image: %s@%s\n' "$image_repo" "$remote_digest" | tee -a "$GITHUB_STEP_SUMMARY"
