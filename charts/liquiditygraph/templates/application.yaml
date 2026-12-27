@@ -30,7 +30,7 @@ spec:
     metadata:
       labels: {{- include "lg.selector" (dict "Release" .Release "component" "materializer") | nindent 8 }}
     spec:
-      imagePullSecrets: [{name: ghcr-pull}]
+      imagePullSecrets: {{ .Values.imagePullSecrets | toJson }}
       serviceAccountName: {{ .Release.Name }}-materializer
       automountServiceAccountToken: false
       securityContext: {runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001}
@@ -112,8 +112,7 @@ spec:
     metadata:
       labels: {{- include "lg.selector" (dict "Release" .Release "component" "inference") | nindent 8 }}
     spec:
-      imagePullSecrets:
-        - name: ghcr-pull
+      imagePullSecrets: {{ .Values.imagePullSecrets | toJson }}
       serviceAccountName: {{ .Release.Name }}-inference
       automountServiceAccountToken: false
       securityContext: {runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001}
@@ -121,7 +120,7 @@ spec:
       {{- if and .Values.components.redis .Values.app.onlineInference }}
       initContainers:
         - name: private-config
-          image: {{ .Values.images.application | quote }}
+          image: {{ default .Values.images.application .Values.images.inference | quote }}
           command: [python, -m, liquiditygraph.deploy, stage]
           args: [--source, /secrets/client.json, --target, /run/liquiditygraph/client.json, --simulation, {{ .Values.app.simulation | quote }}]
           securityContext: {{- include "lg.security" . | nindent 12 }}
@@ -134,7 +133,7 @@ spec:
       {{- end }}
       containers:
         - name: inference
-          image: {{ .Values.images.application | quote }}
+          image: {{ default .Values.images.application .Values.images.inference | quote }}
           command: [python, -m, uvicorn, liquiditygraph.api:app_factory, --factory, --host, 0.0.0.0, --port, "8000", --workers, "1"]
           securityContext: {{- include "lg.security" . | nindent 12 }}
           env:
@@ -199,7 +198,7 @@ spec:
     metadata:
       labels: {{- include "lg.selector" (dict "Release" .Release "component" "producer") | nindent 8 }}
     spec:
-      imagePullSecrets: [{name: ghcr-pull}]
+      imagePullSecrets: {{ .Values.imagePullSecrets | toJson }}
       serviceAccountName: {{ .Release.Name }}-producer
       automountServiceAccountToken: false
       restartPolicy: Never

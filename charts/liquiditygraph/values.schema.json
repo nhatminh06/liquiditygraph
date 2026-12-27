@@ -6,8 +6,14 @@
     "profile": {"enum": ["none", "streaming", "ml-lifecycle", "historical-batch", "inference"]},
     "storageClass": {"type": "string"},
     "flinkStorageClass": {"type": "string"},
+    "imagePullSecrets": {"type": "array", "items": {"type": "object", "required": ["name"], "additionalProperties": false, "properties": {"name": {"type": "string", "minLength": 1}}}},
+    "persistence": {"type": "object", "additionalProperties": false, "properties": {
+      "kafkaSize": {"type": "string", "pattern": "^[1-9][0-9]*(Mi|Gi|Ti)$"},
+      "redisSize": {"type": "string", "pattern": "^[1-9][0-9]*(Mi|Gi|Ti)$"},
+      "flinkSize": {"type": "string", "pattern": "^[1-9][0-9]*(Mi|Gi|Ti)$"}
+    }},
     "images": {"type": "object", "properties": {
-      "kafka": {"type": "string"}, "flink": {"type": "string"}, "redis": {"type": "string"}, "application": {"type": "string"}
+      "kafka": {"type": "string"}, "flink": {"type": "string"}, "redis": {"type": "string"}, "application": {"type": "string"}, "inference": {"type": "string"}
     }},
     "components": {"type": "object", "additionalProperties": false, "properties": {
       "kafka": {"type": "boolean"}, "flink": {"type": "boolean"},
@@ -16,8 +22,9 @@
       "inference": {"type": "boolean"}, "minio": {"type": "boolean"},
       "spark": {"type": "boolean"}, "trino": {"type": "boolean"}
     }},
+    "kafka": {"type": "object", "additionalProperties": false, "properties": {"dataSubdirectory": {"type": "string", "pattern": "^[A-Za-z0-9_-]*$", "maxLength": 64}}},
     "redis": {"type": "object", "properties": {"secretName": {"type": "string"}, "configKey": {"type": "string"}}},
-    "flink": {"type": "object", "additionalProperties": false, "properties": {"localCheckpoint": {"type": "boolean"}}},
+    "flink": {"type": "object", "additionalProperties": false, "properties": {"localCheckpoint": {"type": "boolean"}, "prometheusReporter": {"type": "boolean"}}},
     "autoscaling": {"type": "object", "properties": {"inference": {"type": "object", "properties": {"enabled": {"type": "boolean"}, "maxReplicas": {"type": "integer", "minimum": 1, "maximum": 2}, "cpuUtilization": {"type": "integer", "minimum": 1, "maximum": 100}}}}},
     "app": {"type": "object", "properties": {
       "onlineInference": {"type": "boolean"},

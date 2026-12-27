@@ -1,0 +1,12 @@
+{
+  "dataset": {
+    "dvc_identity": "outs:\n- md5: 273d71200441a40511ed6255e1c34454\n  size: 6790573\n  hash: md5\n  path: training.jsonl\n",
+    "sha256": "2d1c0cdd47206a35cdddd19ddcc7412cae55e92f8e63410e081b17525b2f3b88"
+  },
+  "experiment_id": "1",
+  "metadata_sha256": "89cd1a60bcf5aa97859c1b470e02d8d12b65b9d383726efad4fa8b81219cff29",
+  "model": "liquiditygraph-logistic",
+  "run_id": "ce4053d5e4ca42db9aee694b83aab32a",
+  "sha256": "6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949",
+  "version": "1"
+}

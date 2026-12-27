@@ -405,3 +405,82 @@ def test_chart_can_configure_private_tempo_otlp_endpoint():
     assert tempo_egress["spec"]["egress"][0]["ports"] == [
         {"protocol": "TCP", "port": 4318}
     ]
+
+
+def test_oke_chart_uses_verified_registry_mapping(tmp_path):
+    from infra.oci.build_observability_chart import make_chart
+
+    names = {
+        "oci-prometheus",
+        "oci-grafana",
+        "oci-loki",
+        "oci-tempo",
+        "oci-alloy",
+        "oci-inference-nginx",
+    }
+    images = {
+        name: "ord.ocir.io/test/" + name + "@sha256:" + "a" * 64 for name in names
+    }
+    make_chart(tmp_path, images=images, pull_secret="ocir-pull")
+    docs = list(
+        yaml.safe_load_all((tmp_path / "templates/components.yaml").read_text())
+    )
+    deployed = [d for d in docs if d and d["kind"] == "Deployment"]
+    assert {d["metadata"]["name"] for d in deployed} == names
+    for item in deployed:
+        pod = item["spec"]["template"]["spec"]
+        assert pod["imagePullSecrets"] == [{"name": "ocir-pull"}]
+        assert pod["containers"][0]["image"] == images[item["metadata"]["name"]]
+        if item["metadata"]["name"] == "oci-grafana":
+            env = {e["name"]: e.get("value") for e in pod["containers"][0]["env"]}
+            assert env["GF_PLUGINS_PREINSTALL_DISABLED"] == "true"
+            assert env["GF_PLUGINS_PLUGIN_ADMIN_ENABLED"] == "false"
+
+
+def test_oke_grafana_installs_only_checksum_qualified_plugin(tmp_path):
+    from infra.oci.build_observability_chart import make_chart
+
+    names = {
+        "oci-prometheus",
+        "oci-grafana",
+        "oci-loki",
+        "oci-tempo",
+        "oci-alloy",
+        "oci-inference-nginx",
+    }
+    image = "ord.ocir.io/test/inference@sha256:" + "b" * 64
+    images = {
+        name: "ord.ocir.io/test/" + name + "@sha256:" + "a" * 64 for name in names
+    }
+    make_chart(
+        tmp_path, images=images, pull_secret="ocir-pull", grafana_plugin_image=image
+    )
+    docs = list(
+        yaml.safe_load_all((tmp_path / "templates/components.yaml").read_text())
+    )
+    pod = next(
+        d
+        for d in docs
+        if d["kind"] == "Deployment" and d["metadata"]["name"] == "oci-grafana"
+    )["spec"]["template"]["spec"]
+    assert len(pod["initContainers"]) == 1
+    assert pod["initContainers"][0]["image"] == image
+    assert pod["initContainers"][0]["resources"]["limits"] == {
+        "cpu": "100m",
+        "memory": "256Mi",
+    }
+    plugin = next(
+        v
+        for v in pod["containers"][0]["volumeMounts"]
+        if v["name"] == "qualified-plugin"
+    )
+    assert plugin["readOnly"] is True
+    config = next(
+        d
+        for d in docs
+        if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "oke-grafana-plugin"
+    )
+    assert (
+        "e4a7abf4b3a6fc56bfae0dce56868941555b7107376ac516644d45df6aa5e60f"
+        in config["data"]["install.py"]
+    )

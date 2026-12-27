@@ -32,3 +32,32 @@ def test_batch_profile_is_bounded_and_sequential():
 def test_batch_reference_must_be_independent_and_positive():
     with pytest.raises(ValueError, match="reference"):
         render({"records": True, "amount_total": 100, "physical_bytes": 1024})
+
+
+def test_oke_batch_reuses_dag_with_private_images_and_shared_csi():
+    from infra.oke.render_batch import documents
+
+    docs = documents({"records": 10000, "amount_total": 100, "physical_bytes": 1024})
+    config = next(
+        d
+        for d in docs
+        if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "airflow-cloud-batch"
+    )
+    assert "spark >> trino" in config["data"]["cloud_batch.py"]
+    spark = json.loads(config["data"]["spark-job.json"])
+    pods = [spark["spec"]["template"]["spec"]]
+    pods += [
+        d["spec"]["template"]["spec"]
+        for d in docs
+        if d["kind"] in {"Deployment", "Job"}
+    ]
+    for pod in pods:
+        assert pod["imagePullSecrets"] == [{"name": "ocir-pull"}]
+        assert pod["containers"][0]["image"].startswith("ord.ocir.io/")
+        assert "@sha256:" in pod["containers"][0]["image"]
+        assert pod["containers"][0]["imagePullPolicy"] != "Never"
+        assert not any("hostPath" in v for v in pod["volumes"])
+        assert any(
+            v.get("persistentVolumeClaim", {}).get("claimName") == "oke-batch-data"
+            for v in pod["volumes"]
+        )

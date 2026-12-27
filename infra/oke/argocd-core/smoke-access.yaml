@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: argocd-gitops-smoke
+  labels:
+    app.kubernetes.io/part-of: liquiditygraph-m5
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: argocd-application-controller-read-applications
+rules:
+  - apiGroups: ["argoproj.io"]
+    resources: ["applications"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: argocd-application-controller-read-applications
+subjects:
+  - kind: ServiceAccount
+    name: argocd-application-controller
+    namespace: argocd
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: argocd-application-controller-read-applications
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argocd-smoke-manager
+  namespace: argocd-gitops-smoke
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: argocd-smoke-manager-token
+  namespace: argocd-gitops-smoke
+  annotations:
+    kubernetes.io/service-account.name: argocd-smoke-manager
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: argocd-smoke-deployer
+  namespace: argocd-gitops-smoke
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create", "update", "patch"]
+  # This namespace is isolated for a ConfigMap-only smoke app; reads are confined here.
+  - apiGroups: ["*"]
+    resources: ["*"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: argocd-smoke-deployer
+  namespace: argocd-gitops-smoke
+subjects:
+  - kind: ServiceAccount
+    name: argocd-smoke-manager
+    namespace: argocd-gitops-smoke
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: argocd-smoke-deployer

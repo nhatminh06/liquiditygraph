@@ -34,7 +34,7 @@ spec:
   accessModes: [{{ if .Values.flink.localCheckpoint }}ReadWriteOnce{{ else }}ReadWriteMany{{ end }}]
   storageClassName: {{ if .Values.flink.localCheckpoint }}{{ .Values.storageClass | quote }}{{ else }}{{ .Values.flinkStorageClass | quote }}{{ end }}
   resources:
-    requests: {storage: 5Gi}
+    requests: {storage: {{ .Values.persistence.flinkSize | quote }}}
 ---
 apiVersion: v1
 kind: Service
@@ -63,7 +63,7 @@ spec:
       annotations:
         liquiditygraph.io/qualified-local-image-id: sha256:5832d56d3fadb97f0be034ab5bf61a8147cdb6bff66a9c8aa4432101776ced68
     spec:
-      imagePullSecrets: [{name: ghcr-pull}]
+      imagePullSecrets: {{ $.Values.imagePullSecrets | toJson }}
       serviceAccountName: {{ $.Release.Name }}-flink
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 60
@@ -99,8 +99,10 @@ spec:
                 parallelism.default: 1
                 state.checkpoints.dir: file:///state/checkpoints
                 execution.checkpointing.interval: 2s
+                {{- if $.Values.flink.prometheusReporter }}
                 metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
                 metrics.reporter.prom.port: 9249
+                {{- end }}
             - {name: JAVA_TOOL_OPTIONS, value: "-XX:ActiveProcessorCount=2 --add-opens=java.base/java.util=ALL-UNNAMED"}
           ports:
             - {containerPort: 8081, name: rest}
@@ -147,7 +149,7 @@ spec:
     metadata:
       labels: {{- include "lg.selector" (dict "Release" .Release "component" "flink-submit") | nindent 8 }}
     spec:
-      imagePullSecrets: [{name: ghcr-pull}]
+      imagePullSecrets: {{ $.Values.imagePullSecrets | toJson }}
       serviceAccountName: {{ .Release.Name }}-flink
       automountServiceAccountToken: false
       restartPolicy: Never

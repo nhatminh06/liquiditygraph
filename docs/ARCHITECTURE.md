@@ -2,47 +2,57 @@
 
 ```mermaid
 flowchart LR
-  Owner[Owner via trusted SSH] --> VM[Existing OCI E5 VM / private K3s API]
-  subgraph OCI[Existing OCI infrastructure]
-    OS[Private OCI Object Storage: 100 GiB / 800 objects]
-    subgraph K3S[Single-node K3s: sequential profiles]
+  Owner[Owner on trusted private access] --> OldVM[Original OCI VM / frozen K3s]
+  Owner --> OKEAPI[Private OKE API through trusted tunnel]
+  GitHub[Private GitHub repository and Actions] -->|owner-authorized release| OCIR[Private OCIR / immutable image digest]
+  GitHub -->|reviewed Git revision| Argo[Private Argo CD / manual sync]
+  Argo --> OKEAPI
+  OCIR -->|worker digest-pinned pull| OKE
+  subgraph OCI[Existing OCI tenancy]
+    OS[Private Object Storage / 100 GiB stored]
+    subgraph K3S[Original single-node K3s / preserved, no cutover]
+      K3SCore[Historical streaming and observability]
+      K3SPVC[Protected Kafka / Redis / Flink PVCs]
+      K3SCore --- K3SPVC
+    end
+    subgraph OKE[Private single-worker OKE / sequential profiles]
+      Profile[Operator selects streaming, batch, serving or training]
       Producer[Synthetic producer] --> Kafka[Kafka persistent log]
       Kafka --> Flink[Flink event-time windows]
       Flink --> Features[Kafka feature topic]
       Features --> Materializer[Feature materializer]
       Materializer --> Redis[Redis persistent snapshots]
       Redis --> API[FastAPI inference]
-      API --> Decisions[Anomaly decisions / Kafka]
+      API --> Decisions[Anomaly decisions]
       Decisions --> Adapter[Bounded CloudEvent adapter]
-      Adapter --> Eventing[Private Knative Eventing channel]
-      Auth[Private NGINX authentication] --> API
-      Airflow[Finite Airflow scheduler] --> Spark[Spark / Delta batch stage]
-      Spark --> Delta[Delta tables on attached data volume]
+      Adapter --> Eventing[Private Knative InMemoryChannel]
+      Auth[Private NGINX gateway] --> API
+      Airflow[Airflow scheduler] --> Spark[Spark batch stage]
+      Spark --> Delta[Delta tables / retained batch PVC]
       Delta --> Trino[Private Trino SQL]
-      DVC[DVC identity: 7200 training rows] --> Hera[Hera-authored Argo DAG]
+      DVC[DVC dataset / 7,200 training rows] --> Hera[Hera-authored Argo workflow]
       Hera --> Train[Preprocess / train / evaluate]
       Train --> MLflow[Private MLflow registry and artifacts]
-      Bundle[Qualified model bundle] --> API
-      Bundle --> KServe[Private KServe / Knative / Kourier]
+      Bundle[Checksum-qualified model bundle] --> API
+      Bundle --> KServe[Private KServe / Knative Serving / Kourier]
       API --> Observability[Prometheus / Grafana / Loki / Tempo]
-      DVC -. bounded reference sample .-> Drift[Deterministic Evidently qualification]
-      PVC[Protected Kafka / Redis / Flink PVCs]
-      TrainingPVC[Dedicated training artifact PVC]
-      Train --> TrainingPVC
+      DVC -. bounded reference sample .-> Drift[Deterministic Evidently report]
+      Train --> TrainingPVC[Dedicated training PVC]
     end
     OS --> Stage[Bounded checksum-verified partition staging]
     Stage --> Spark
   end
-  VM --> K3S
+  OldVM --> K3SCore
+  OKEAPI --> OKE
 ```
 
-The batch edge uses staged local partitions, not native Spark-to-OCI access. The model bundle is checksum-qualified; training creates a candidate in MLflow and does not automatically promote it into inference. The diagram shows accepted components, not simultaneous activation. Public observations, synthetic transactions and simulated exposures remain distinct; synthetic metrics establish software behavior only.
+The diagram shows accepted components, not simultaneous activation. Batch input uses bounded checksum-verified partitions; full100GiB Spark processing is not accepted. Standalone Hera is accepted, while full Kubeflow Pipelines, genuine MinIO and GCP-specific runtime requirements remain deferred. The model bundle is checksum-qualified; training registers a candidate in MLflow and does not automatically promote it into inference. OKE uses fresh synthetic input and shares no historical Kafka offsets or Redis snapshots with frozen K3s. Public observations, synthetic transactions and simulated exposures remain distinct; synthetic metrics establish software behavior only.
 
 ## Delivery and operations
 
-OCI is the actual cloud qualification target. Streaming Helm revision1 and observability revision10 are frozen; the existing local kind cluster and GCP Terraform are preserved. `scripts/oci_workload_profile.py` operates only through trusted OCI SSH and changes independent replica profiles. Streaming and observability remain active; serving adds KServe dependencies, batch restores Trino and uses finite Airflow/Spark stages, and training adds the namespace-only Argo controller with sequential tasks. Maximum OCI workload limits are6CPU/24GiB with30GiB free disk reserve. Local limits remain8GiB containers and40GiB project storage. The activation check counts draining Pods but is not a permanent aggregate controller; do not combine independent load/HPA trials.
+OCI is the actual cloud deployment and qualification target. The accepted inference image was published to private OCIR and promoted by manually synchronized Argo CD. Original K3s Helm revisions1 and10 remain frozen, with no cutover. `scripts/oci_workload_profile.py` remains K3s-only; OKE profile transitions are explicit operator scaling. At the M5.5 snapshot, OKE is in batch plus GitOps: Trino is Ready; Flink JM/TM, materializer and Hera controller are suspended; KServe remains Knative-autoscaler-owned. The OKE workload ceiling is6CPU/24GiB with a30GiB free-disk reserve. `kubectl top` is unavailable because the Metrics API is not installed; the fresh authenticated kubelet sample and declared Pod limits are recorded in ignored `.build/m5/m55/live-snapshot.json`. No cutover, old-VM retirement or automated OKE profile switcher is claimed.
 
-All application endpoints are private. Runtime artifacts, scans, SBOMs, approvals, Terraform state and datasets remain outside Git. Production gates remain strict; digest-specific educational exceptions expire January21,2027. No public endpoint, new infrastructure, push, merge or automatic deployment is authorized by documentation. Full application Helm reconciliation remains deferred after failed upgrades; the live image/OTLP values must be preserved during any separately reviewed maintenance. Local GitOps acceptance is historical and does not imply OCI GitOps reconciliation.
+All application endpoints are private. Runtime artifacts, scans, SBOMs, approvals, Terraform state and dataset objects remain outside Git. Production gates remain strict; digest-specific educational exceptions are development-only and expire January21,2027. GitHub Actions published the approved inference digest; Argo CD is configured for manual promotion and is Synced/Healthy at the approved inference revision. No public endpoint, main-branch merge, release tag, visibility change, cutover or automatic deployment is authorized by this documentation. Full application Helm reconciliation remains deferred after failed upgrades; accepted values must be preserved during separately reviewed maintenance. Full KFP, MinIO licensing and GCP-specific cloud requirements remain deferred.
 
 The sections below preserve milestone decisions and historical qualification evidence. Later dated entries supersede earlier blocked/planned statuses. Current reproducible operations and acceptance boundaries are consolidated in [README](../README.md).
 
@@ -1202,3 +1212,46 @@ OCI’s existing E5 VM was read-only verified RUNNING; normal Terraform plan ret
 Actual private inference returned HTTP200 with model `liquiditygraph-logistic` version1 and probability0.13713473278466692, exactly matching baseline model response fields. Independently generated request IDs are intentionally distinct. Knative automatically set predictor replicas to0; the next private request activated a new predictor and returned the same output in8.2635s. The patched kube-rbac-proxy returned401 anonymously and403 after successful token authentication for a service account lacking metrics authorization, confirming API interaction on K3s1.35.12. Final node use was459m/7371MiB; data-volume free bytes147702235136. Four focused resource/profile tests passed, Ruff and diff checks passed; application code and dependencies were unchanged. Evidence and SHA-256 manifest: ignored `.build/final-three/runtime-acceptance.json`.
 
 KFP investigation used the exact2.18.3 source with `go mod graph` and `go mod why`: API client → Argo Workflows4.1.7 workflow types → Argo JSON utilities → grpc-gateway v1.16 runtime. The exact scanned API binary SHA-256 is `5e8bebfc9e31c34fd110fa1dda9836d26f1f94532631297a25da0885d084275c`; `go version -m` confirms both v1.16 and v2.34.0. Symbol inspection retains v1 conversion helpers but finds no v1 ServeMux/ServeHTTP; the linked HTTP mux is v2. This narrows applicability without clearing the CRITICAL gate. No broad rebuild or KFP deployment was performed. MinIO remains deferred until the owner supplies a license path.
+
+## M5 migration — readiness proposal and actual partial provision
+
+Accepted main is PR#4 merge `7dc57a818504385f0a7adde3dffc85df4e6cdf4b`, with successful hosted main CI. Local `feature/oke-migration` preserves the accepted K3s platform and GCP Terraform. The leading diagram remains the verified K3s implementation; it must not depict unprovisioned OKE resources as live.
+
+Graphify was explicitly invoked on49 tracked Python/Java source files, excluding secrets/state/data/binaries/evidence. AST extraction produced361 nodes/1253 relations; directed graph construction added external references, yielding463 nodes/1221 edges and13 communities. Structural diagnostics report486 unresolved external endpoint references,2 self-loop relations and28 same-endpoint collapsed relations. These limitations prevent treating it as a complete configuration dependency graph; Terraform/YAML/CI coupling was reviewed directly. Semantic LLM tokens used:0. Graphs, health diagnostics, community cohesion values, named communities and report are ignored under `.build/m5/graphify-out/`.
+
+| Coupling / source | Migration action and acceptance gate |
+|---|---|
+| `scripts/oci_workload_profile.py` | Current host/K3s CLI/version checks intentionally remain unchanged; add a separately verified OKE target after infrastructure acceptance, preserve explicit context and include GitOps overhead in profile limits. |
+| `infra/oci` runtime manifests | Replace only K3s host paths/local-path assumptions with new retained CSI claims; never attach/import original local K3s PVs as OKE volumes. |
+| `charts/liquiditygraph/templates/flink.yaml` | RWO permits colocated pods on the single worker; RWX is not supplied by block CSI. Checkpoint portability/operator identity and consistent source offsets require actual restoration evidence. |
+| Application Helm / deferred reconciliation | Render an OKE-specific reproducible configuration, including actual qualified image/OTLP values and explicit reporter capability; do not apply the currently deferred chart upgrade to K3s. |
+| GHCR / local containerd image aliases | Copy OCI-native content without rewriting index bytes; inspect source/OCIR manifests, platform children, config/layers and attestations. Changed digests require fresh identity/approval review. |
+| Object Storage / batch scripts | Keep the same100GiB bucket/prefix; adapt bounded staging to the new worker/CSI volume, not full dataset duplication. |
+| NetworkPolicy / Flannel | OKE Flannel does not automatically reproduce K3s policy enforcement. Qualify a compatible policy implementation and any new images, then prove enforcement before applications run. |
+| GitOps / CI | Preserve manual promotion and immutable revision/digest controls; select supported private OCIR auth and local/protected credentials. Basic lacks Enhanced workload identity; do not invent GitHub OIDC compatibility. |
+
+The proposed Terraform module reuses the existing VCN, adding private API10.72.2.0/24 and worker10.72.3.0/24 subnets, NAT/service routing, a child `liquiditygraph-oke` compartment, Basic OKEv1.35.10, one4OCPU/32GB E5 worker with100GB boot, scoped IAM and four private OCIR repositories. OCI rejected the immutability setting, so tags are mutable; consumers pin verified digests and publication checks for unused tags. Child compartment separation prevents worker CSI permissions from managing original K3s volumes; the existing parent budget covers descendants. The separate saved bastion plan adds only private API TCP6443 egress to the existing security list. Its public ingress is unchanged. Node IDs constrain the worker dynamic group; Object Storage permission is read-only on the existing bucket. Runtime resource allocatable capacity, CSI permissions, network-policy enforcement, credentials and platform/image compatibility remain actual infrastructure acceptance gates, not conclusions from Terraform validate.
+
+Preflight authenticated in us-chicago-1; AD-1 capacity report returned AVAILABLE for4OCPU/32GB E5. Available quota: one Basic cluster,9 E5 OCPUs,176GB E5 memory,30,370GB block storage; OCIR repo quota500. Capacity is not reserved. The exact worker image is returned by the X86_64/v1.35.10 node-options filter. Existing bucket inventory remains800 objects/107,374,182,613 bytes, K3s Ready, releases1/10 and protected PVC identities unchanged. Data-volume free bytes147690110976 at inspection.
+
+Official USD price API: E5 OCPU$0.03/h, memory$0.002/GB-h; Basic control plane free, Enhanced$0.10/h; block capacity$0.0255/GB-month plus$0.0017 per VPU/GB-month; Standard Object Storage$0.0255/GB-month. OCIR uses Standard Object Storage rates. The model budgets25 conservative remaining days,48h compute overlap, old250GB retained storage, new100GB boot, later600GB balanced CSI capacity and20GB registry storage, without free-tier storage discounts. Owner reports$295.79 credits remaining,$4.21 promotional use,$4.30 total cost and2027-01-23 expiration. Estimated project total through2027-01-21 is$157.76; keeping both computes running throughout would reach$259.33 and breach$225. The48h overlap assumption requires a later explicit cutover/stop decision; no original VM retirement is authorized now. If migration stalls, review and obtain a budget-safe pause decision before continuing. Storage remains billable while compute is stopped; retained CSI volumes require separately reviewed cleanup even after Terraform-managed resources are destroyed. Existing budget alerts are not hard caps.
+
+Migration strategy: infrastructure/CSI/DNS/private pull acceptance first; then OCIR byte-identity verification, reproducible Helm/profile changes and qualified state exports/restoration into new volumes. Do not copy raw live state directories or assume a completed checkpoint alone proves Kafka-offset consistency. Preserve originals and backups; qualify model/data/offset parity, restart recovery, manual GitOps sync/rollback and every sequential path before owner cutover acceptance. MinIO licensing, full KFP and GCP-specific course gaps remain deferred. No cloud apply, registry publication or workload migration was performed during readiness. Saved plan identities and commands are consolidated in README; current machine-readable evidence is `.build/m5/readiness.json`.
+
+Actual M5 provision (2026-12-27): Basic OKE private API10.72.2.89:6443 and one managed AMD64 worker10.72.3.122 atv1.35.10 are active. The original K3s node/releases/PVCs remain unchanged. Oracle rejected the proposed `is_immutable=true` on all four repositories. Concurrent OCI-native copies auto-created private repositories in tenancy root; a separately approved four-update recovery moved them into the intended child compartment and applied tags. This deviation is recorded, not treated as original-plan success. The owner explicitly accepted private mutable repositories with digest references and unused-tag checks; production image/security gates are unchanged. Independent pulls verified all four core OCI graphs byte-for-byte, including attestation descriptors and every config/layer digest. No images were rebuilt. No worker received an API signing key or long-lived registry token.
+
+The100GB boot volume exists, but the initial worker root filesystem remains31,608,274,944 bytes with21,472,239,616 bytes available. This fails the30GiB disk-reserve gate. Oracle's documented `oci-growfs` operation extends the root inside the existing boot volume and requires a kubelet restart; an instance-guarded script is prepared in ignored evidence but has not run. No application/CSI claim is deployed while disk, private pull, retained CSI persistence and Flannel policy-enforcement gates remain outstanding. Current diagram continues to describe the accepted K3s platform; OKE is not yet an accepted replacement. The worker started2026-12-27T01:37:48.807Z: review the48h overlap assumption by2026-12-29T01:37:48.807Z, and obtain explicit budget-safe pause/cutover decisions if acceptance is delayed. Neither plan approval authorizes original VM retirement.
+
+M5.2 runtime acceptance supersedes the initial disk blocker: after exact device/partition/LV/XFS verification and explicit owner authorization, the existing100GiB boot disk was fully exposed to root. Container IPC prevented udev acknowledgement in the first growfs invocation; a transient host-systemd operation finished the already-extended LV's XFS growth and restarted kubelet. No disk was added for that correction. Retained CSI qualification created one50GB balanced volume within the reviewed600GB allowance, independently verified the fsynced marker after Pod recreation, and kept the same claim/volume identity. Four private core images pulled successfully using short-lived credentials minted by the managed worker's read-repository instance principal; no owner key was copied. Temporary test credentials and Pods were removed after evidence capture.
+
+Policy enforcement is upstream kube-routerv2.12.1 firewall-only, not Calico beside Flannel (explicitly unsupported by Oracle). CNI installation, routing and service proxy are disabled; RBAC is read-only and limits250m/256Mi. The owner approved its exact digest and38 HIGH-only development finding set through2027-01-21, with0 CRITICAL and no match in the current CISA KEV feed. Host-privileged parser/local execution risk remains. Existing production policy still rejects those exceptions. Tests prove real ingress allow/deny and egress denial with DNS allowed. Original K3s controllers, Helm revisions1/10 and protected persistent data remain untouched. Future OKE profile sizing must account for this controller and managed-system headroom; no claim of full application migration or cutover is implied by infrastructure acceptance.
+
+M5 early OKE candidate note (2026-12-27, superseded by the runtime addendum below): original chart defaults remain GHCR/local-profile compatible; explicit OKE overlay supplies private OCIR digests, configurable pull Secret,50Gi retained CSI claims and distinct inference/materializer image identities. Single-node RWO is intentional, not RWX/HA. Kafka uses a subdirectory to avoid ext4 lost+found; candidate KRaft metadata was preserved by atomic same-filesystem renames after stopping only the new broker. Flink checkpoint behavior remains file:///state/checkpoints with its original interval; no live old savepoint or historic restore claim. The Grafana plugin/download and KServe acceptance blockers in this earlier note were subsequently resolved as described below. No automatic deployment promotion or cutover was introduced.
+
+**M5.2 OKE runtime addendum (2026-12-27):** the new candidate has actual bounded acceptance for private monitoring, batch, training and serving. Observability release revision3 has3 intended Prometheus targets UP; authenticated Grafana dashboard/query succeeded with the signature-verified Prometheus datasource plugin. Airflow run `oci-dataset-1` orchestrated Spark4.1.4/Delta4.3.0 over2,657,345 fresh input bytes/10,000 rows and Trino484 verified10,000 rows,10,000 distinct IDs and503,736 integer cents. This is separate from the stored107,374,182,613-byte/800-object dataset and the earlier1,091,693-row/268,435,719-byte batch qualification; the entire stored dataset was not processed. Hera's real preprocessing→training→evaluation→MLflow registration used the DVC7,200-row dataset and produced model version1/run `d5f765b8c72e4ceea4b89976c41513de`, validation F1=0.8732782369146006 and model SHA-256 `6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949`.
+
+Private OKE KServe returned parity predictions for model `liquiditygraph-logistic` version1, automatically scaled to zero, then cold-started a replacement Pod in8.223 seconds. A fresh inference-derived synthetic anomaly CloudEvent traversed the private Knative InMemoryChannel and reached its receiver with matching event ID and decision-payload SHA-256. That channel is in-memory/best-effort; no durable or exactly-once claim is made. After the serving test, Trino was restored1/1 Ready. A Trino Pod restart erased filesystem-catalog schema/table registration but not the Delta files on the retained PVC; the existing Airflow registration steps restored SQL access and the independent query again returned `[10000,10000,503736]`. Current Pod limits are5.3CPU/20,992MiB; node working set6,166,540,288 bytes and free filesystem68,317,036,544 bytes. Every OKE Service is ClusterIP/ExternalName; no public Service exists.
+
+The original K3s Helm releases remain revision1/10 and their Kafka/Redis/Flink PVC identities remain unchanged. OKE uses fresh synthetic runs; historical K3s Kafka offsets, Redis snapshots and Flink state were not migrated. For M5.2-R1, Trino was suspended while Argo Core came up, then restored1/1; `lg-batch/oke-batch-data` stayed Bound at UID `67a281f2-f221-4405-8086-cc9c15dbc2ce`. Flink JM/TM/materializer and Hera controller are0. Owner-approved development exceptions remain specific to exact Argo CD digest `sha256:a7a33ec4006a976e962585ba7333777e5c065ba92e7860b4d5f8a91f6e826910` and its14 HIGH/1 CRITICAL findings. The headless Core overlay pins upstream manifest commit `803c55c4f03d8800ec228b9c24dd302c23df2ec1`; Redis is pinned by digest. The controller has only read-only cluster-scoped Application discovery plus namespace-scoped Argo and smoke deployment permissions. A dedicated target cluster Secret limits API watches to `argocd-gitops-smoke` with cluster resources disabled; the smoke AppProject allows one private repository, one namespace and ConfigMaps only. Argo uses a repository-only read-only GitHub deploy key via SSH-over-443 because worker egress to port22 is unavailable. Commit `3a01b2905719f5b53cb7d9e1c03b6f4f9b436866` synchronized Synced/Healthy; a manual `DRIFT` edit self-healed, commit `f9859907b349d9c57009343bb30f143390610cfb` synchronized, then rollback to A restored ConfigMap value `A` and Synced/Healthy. Exact runtime evidence is retained in ignored `.build/m5/m52-r1-gitops-runtime.json`.
+
+M5.2-R1 functional GitOps acceptance is complete, but the OCI release gate remains blocked. The GitHub `approved-release` Environment does not exist, and `APPROVED_MLFLOW_REGISTRY`, `APPROVED_MLFLOW_TOKEN`, `OCIR_AUTH_USERNAME` and `OCIR_AUTH_TOKEN` are absent. Required-reviewer availability for this private repository depends on the account plan; confirm the GitHub plan supports the rule before dispatch. MLflow remains a private ClusterIP and no private route from a GitHub-hosted runner exists. No release workflow ran and no image digest was published. The latest read-only OCI Usage API daily rollup reported `$0.662594` in `liquiditygraph-oke` for Dec27 through the partial-day query; OCI usage is not real-time. The last owner-confirmed promotional-credit balance remains `$295.79`. No additional infrastructure was created; the existing `$50` additional-spend target and Jan21 teardown date remain in force.

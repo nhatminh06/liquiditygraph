@@ -46,6 +46,10 @@
   {{- $_ := required "materializer client Secret is required" $v.app.materializerSecretName -}}
 {{- end -}}
 {{- if $v.components.inference -}}
+  {{- $image := default $v.images.application $v.images.inference -}}
+  {{- if not (regexMatch "^[^[:space:]]+@sha256:[a-f0-9]{64}$" $image) -}}
+    {{- fail "inference requires a pullable registry image pinned by OCI manifest digest" -}}
+  {{- end -}}
   {{- if not (regexMatch "^[a-f0-9]{64}$" $v.app.modelSha256) -}}{{ fail "inference requires approved model SHA-256" }}{{ end -}}
   {{- if $v.components.redis -}}
     {{- $_ := required "inference client Secret is required for Redis" $v.app.inferenceSecretName -}}

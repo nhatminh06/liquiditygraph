@@ -88,3 +88,14 @@ variable "bucket_name" {
     error_message = "Use a lowercase bucket name of 6 to 63 characters."
   }
 }
+
+variable "oke_api_cidr" {
+  description = "Optional private OKE API destination; reviewed separately before enabling bastion access."
+  type        = string
+  default     = null
+  nullable    = true
+  validation {
+    condition     = var.oke_api_cidr == null || var.oke_api_cidr == "10.72.2.0/24"
+    error_message = "Only the reviewed private OKE API subnet is permitted."
+  }
+}

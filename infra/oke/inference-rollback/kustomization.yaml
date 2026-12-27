@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../inference-promotion
+images:
+  - name: ord.ocir.io/axn1bzjvniqc/liquiditygraph/inference
+    digest: sha256:07a10e57bf7b097e764dd7231989f5e0de5a51137e5c7c72c101292f242c5323

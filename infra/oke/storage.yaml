@@ -1,0 +1,12 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: liquiditygraph-retain
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "false"
+provisioner: blockvolume.csi.oraclecloud.com
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+parameters:
+  attachment-type: paravirtualized

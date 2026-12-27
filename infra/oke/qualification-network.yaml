@@ -1,0 +1,57 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: m5-server-default-deny
+  namespace: liquiditygraph-m5-check
+spec:
+  podSelector:
+    matchLabels:
+      app: m5-storage-server
+  policyTypes:
+  - Ingress
+  ingress: []
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: m5-server-allow-client
+  namespace: liquiditygraph-m5-check
+spec:
+  podSelector:
+    matchLabels:
+      app: m5-storage-server
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          m5-client: allowed
+    ports:
+    - protocol: TCP
+      port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: m5-client-egress-dns-only
+  namespace: liquiditygraph-m5-check
+spec:
+  podSelector:
+    matchLabels:
+      m5-client: denied
+  policyTypes:
+  - Egress
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53

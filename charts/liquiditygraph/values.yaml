@@ -5,11 +5,17 @@ workloadIdentity:
   redis: ""
 storageClass: ""
 flinkStorageClass: ""
+imagePullSecrets: [{name: ghcr-pull}]
+persistence:
+  kafkaSize: 5Gi
+  redisSize: 1Gi
+  flinkSize: 5Gi
 images:
   kafka: "ghcr.io/nhatminh06/liquiditygraph-kafka@sha256:aca2f35d81fce1c73284b398e25e277743a20d01f43448330ecae3ed7c99fceb"
   flink: "ghcr.io/nhatminh06/liquiditygraph-flink@sha256:5832d56d3fadb97f0be034ab5bf61a8147cdb6bff66a9c8aa4432101776ced68"
   redis: "ghcr.io/nhatminh06/liquiditygraph-redis@sha256:301f882cecf327067e27bcb0057198772b91c9cdcb6d37d6971deebee5bea097"
   application: "ghcr.io/nhatminh06/liquiditygraph-inference@sha256:cbeb3ee8e1afc5ac4dee9515403f2f9216284240bc158b7eeae16b5a3549bb1e"
+  inference: ""
 components:
   kafka: false
   flink: false
@@ -25,8 +31,11 @@ components:
 redis:
   secretName: ""
   configKey: redis.conf
+kafka:
+  dataSubdirectory: ""
 flink:
   localCheckpoint: false
+  prometheusReporter: true
 app:
   onlineInference: true
   materializerSecretName: ""
