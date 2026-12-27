@@ -90,3 +90,60 @@ def test_secret_staging_rejects_cross_simulation_config(tmp_path):
     with pytest.raises(ValueError, match="simulation"):
         deploy.stage_config(source, target, expected_simulation="r4trial")
     assert not target.exists()
+
+
+def test_release_build_uses_hosted_runner_exact_approval_and_opt_in_publication():
+    from pathlib import Path
+
+    import yaml
+
+    workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
+    events = workflow.get("on", workflow.get(True))
+    publish_input = events["workflow_dispatch"]["inputs"]["publish_image"]
+    assert publish_input["type"] == "boolean" and publish_input["default"] is False
+    qualification_build = next(
+        x
+        for x in workflow["jobs"]["qualify"]["steps"]
+        if x.get("name") == "Build isolated qualification image (never published)"
+    )
+    assert qualification_build["if"] == "github.event_name != 'workflow_dispatch'"
+    job = workflow["jobs"]["approved-release-image"]
+    assert job["runs-on"] == "ubuntu-latest"
+    assert job["environment"] == "approved-release"
+    assert job["needs"] == ["qualify", "authorize-release"]
+    assert "github.actor == 'nhatminh06'" in job["if"]
+    assert "github.triggering_actor == 'nhatminh06'" in job["if"]
+    assert "github.run_attempt == 1" in job["if"]
+    assert "improvement/v1.0.1-mlflow-release" in job["if"]
+    assert "github.sha == inputs.approved_commit" in job["if"]
+    steps = job["steps"]
+    retrieve = next(
+        x
+        for x in steps
+        if x.get("name") == "Verify and stage the owner-prepared MLflow release bundle"
+    )
+    assert (
+        "--bundle artifacts/release/liquiditygraph-logistic-v1.0.1" in retrieve["run"]
+    )
+    assert "--approval .github/release-model-v1.0.1.json" in retrieve["run"]
+    assert "MLFLOW_RELEASE_TRACKING_URI" not in job["env"]
+    publish = next(
+        x
+        for x in steps
+        if x.get("name") == "Publish immutable commit-tagged image to private OCIR"
+    )
+    assert "inputs.publish_image" in publish["if"]
+    check = next(x for x in steps if x.get("name") == "Check release inputs")
+    assert "APPROVED_PUBLICATION_COMMIT" in check["env"]["TRUSTED_PUBLICATION_COMMIT"]
+    assert 'test "$TRUSTED_PUBLICATION_COMMIT" = "$GITHUB_SHA"' in check["run"]
+    smoke = next(
+        x
+        for x in steps
+        if x.get("name") == "Verify release container prediction parity"
+    )
+    assert steps.index(smoke) < steps.index(publish)
+    assert "scripts.container_smoke" in smoke["run"]
+    assert (
+        "--resource memory=2g"
+        in next(x for x in steps if x.get("id") == "security-scan")["run"]
+    )

@@ -20,6 +20,35 @@ At M5.4 acceptance, bounded checks found OKE Ready, all active Pods healthy,7 PV
 
 M5.5 demo/publication preparation uses the existing procedure below, accepted run evidence and explicit limitations. The migration branch may be reviewed; merge, release tagging, repository visibility changes and cloud retirement remain separate owner decisions. No full KFP or MinIO acceptance is claimed.
 
+Final release preparation (2026-12-27): merged `main` is `a4b2a3a1fcc0f23afbe33ee6ad8da9322be68ca9`; [post-merge CI](https://github.com/nhatminh06/liquiditygraph/actions/runs/52135744105) passed qualification, with image-release jobs skipped. A private unpublished `v1.0.0` GitHub draft uses the existing notes below and that exact target; no Git tag exists yet. Current release-preparation evidence, verified access commands, exact M5.6 inventory and archive/checksums are under ignored `.build/release-v1.0.0/`. Latest Usage API rollup: $9.850452 total / $2.709149 OKE, subject to reporting lag; Console credits need owner refresh. No publishing, compute stop or deletion was performed. Historical “merge not authorized” notes below describe the earlier preparation boundary; the owner subsequently merged it.
+
+## v1.0.1 model retrieval improvement
+
+**Hosted build acceptance PASS.** Work is on `improvement/v1.0.1-mlflow-release`, retaining the OCI artifact-storage commit `f7ee881` and all intervening history. Owner-published v1.0.0 remains unchanged at `a4b2a3a1fcc0f23afbe33ee6ad8da9322be68ca9`; the draft/preparation notes below are historical.
+
+The OKE registry does not contain the old local-registry `liquiditygraph-logistic` entry. The owner explicitly approved source `liquiditygraph-hera-lg-hera-oke-m5` version1/run `d5f765b8c72e4ceea4b89976c41513de` for this build trial. Its model bytes match the qualified champion. `.github/release-model-v1.0.1.json` pins that exact source, artifact URI, model/metadata checksums, ordered-feature schema hash, physical DVC file identity, separate logical dataset hash and threshold0.2. The serving identity remains `liquiditygraph-logistic` version1; packaged `source_registry` records the actual OKE identity rather than relabeling its registry history.
+
+The owner-controlled live MLflow retrieval produced the exact bundle committed at `artifacts/release/liquiditygraph-logistic-v1.0.1/`. The model SHA-256 is `6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949`; source is registry `liquiditygraph-hera-lg-hera-oke-m5` version1/run `d5f765b8c72e4ceea4b89976c41513de`, while the serving identity remains `liquiditygraph-logistic` version1. The bundle metadata SHA-256 is `2f2e8eb32e26e5782fc287ba8195279483114aaf7144cd320baf229a1f15b7a1`.
+
+`liquiditygraph.bundle --approval` performs bounded GET-only retrieval through an existing credential-free loopback forward, disables proxies/redirects, checks registration before and after download, and verifies schema/lineage/threshold/checksums before unpickling. The GitHub-hosted release job runs the same identity/checksum/schema/lineage/threshold checks against the owner-prepared bundle before staging it for Docker. No MLflow endpoint or credential is sent to GitHub Actions, and only the three verified model files enter the image context.
+
+Owner-only manual dispatch, first-attempt/exact-commit guards, the `approved-release` Environment, pinned images/dependencies, Trivy, CycloneDX SBOM, prediction checks and unused immutable OCIR tag verification remain. Manual dispatch skips the separate qualification image so the release job builds once. `publish_image` is a boolean defaulting to false. Publication additionally requires `APPROVED_PUBLICATION_COMMIT` equal to the reviewed SHA and changing the approval's `authorization` from `build-trial` to `release`; neither is authorized or performed here.
+
+The one local trial at implementation commit `862982e089aede101240729a6786a8a07df68cb0` built `liquiditygraph-inference:v101-mlflow-trial-862982e089ae`, image ID `sha256:02a0d07f7d6b843781cb824c35f1c2d98f3255941aa6e437c33389a5030b6c2f` (539,295,237 logical bytes). Actual packaged files matched the live download; Trivy0.77.0 with a still-current cached DB returned0 HIGH/0 CRITICAL, SBOM87 components, and five-vector probability/label plus runtime schema/lineage/threshold checks passed. Build steps were capped2GiB/no swap/1CPU; the hardened smoke container1GiB/1CPU. The owner-authorized kind pause was restored:17 Ready Pods and all3 local PVC UIDs preserved, unchanged8GiB cap. An initial startup API check transiently returned Forbidden; read-only retry passed without RBAC changes. No build/scan/smoke was repeated. Local CI235 passed/7 skips,86.33% coverage; focused tests36 passed.
+
+The hosted release job uses GitHub-hosted Ubuntu, reusing the successful v1.0.0 build/scan/SBOM/parity pipeline. Owner-only, first-attempt and exact-commit guards remain. `publish_image` defaults false; publication still needs separate `APPROVED_PUBLICATION_COMMIT` authorization and a manifest changed to `authorization: release`. The guarded build-only dispatch was:
+
+The build-only hosted acceptance passed in [Actions run 52149220989](https://github.com/nhatminh06/liquiditygraph/actions/runs/52149220989) at commit `a9ce3f8caaa3a43b3db374191c6912c46c84576e`. Qualification and exact owner authorization passed; the job staged the approved bundle, built the AMD64 image, passed Trivy with0 HIGH/0 CRITICAL, retained CycloneDX1.7 SBOM with87 components, and passed hardened inference parity for the five approved vectors. The publish step was skipped. The first dispatch was blocked before the release job because the environment allowlist did not include this branch; only `improvement/v1.0.1-mlflow-release` was added alongside the existing `feature/oke-migration` entry, then the single release build passed. No new OCI compute, MLflow access route, image publication, registry mutation or OKE promotion occurred. The post-run preservation check passed for the champion, registry history, all seven Bound PVCs,800 dataset objects,8 MLflow artifact objects and v1.0.0.
+
+```bash
+gh workflow run ci.yml --ref improvement/v1.0.1-mlflow-release \
+  -f approved_commit=a9ce3f8caaa3a43b3db374191c6912c46c84576e \
+  -f approved_model_name=liquiditygraph-hera-lg-hera-oke-m5 \
+  -f approved_model_version=1 -f publish_image=false
+```
+
+Do not enable publication, modify v1.0.0 or promote the deployed champion during build acceptance. The hosted acceptance is complete and the v1.0.1 pull request is prepared for review. Actual OCIR publication and Argo CD promotion remain separate owner-authorized actions.
+
 ## Draft v1.0.0 release notes
 
 **LiquidityGraph v1.0.0 is a private educational portfolio release candidate.** It demonstrates deterministic synthetic streaming and bounded batch processing on OCI, DVC/MLflow/Hera training, private FastAPI/KServe serving, observability, best-effort Knative Eventing, immutable OCIR publication and manually approved Argo CD promotion.
@@ -49,6 +78,59 @@ Keep these three data quantities separate:
 | DVC training dataset | **7,200 rows**;1,200 validation rows | Exact DVC SHA-256, deterministic training, stored metrics/model artifact and lineage |
 
 The independent MLflow artifact readback for workflow `lg-hera-20261226-r3` verified86,913 model bytes with SHA-256 `6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949`. Registry model `liquiditygraph-hera-lg-hera-20261226-r3` version1 belongs to run `fdcf808621f044948fea2bc5423c7572`. Synthetic validation F1 was0.8732782369146006. Registration creates a candidate and does not replace the deployed model.
+
+## MLflow artifact storage — Module III follow-up
+
+**PASS for OCI artifact storage (2026-12-27); GCP-specific wording remains unresolved.** MLflow3.19.0 proxies artifacts through OCI's S3-compatible API into the isolated private bucket `liquiditygraph-mlflow-artifacts-dev`, prefix `mlflow/`. The separate100GiB dataset bucket is unchanged. SQLite metadata stays at `/data/mlflow.db` on retained `lg-registry/mlflow-data`; its pre-change backup is `/data/backups/before-oci-s3.db`. Four historical artifact files remain unchanged at `/data/artifacts` and were independently verified in S3 at identical relative keys before switching the destination. Existing registry URIs still resolve after restart.
+
+Dedicated IAM user/group/policy: `liquiditygraph-mlflow-artifacts`. Access permits object listing only in that bucket and read/create/overwrite only under `mlflow/*`, with no delete, bucket-management or tenancy-wide grant. Actual credential tests denied dataset listing, outside-prefix writes and deletion. Unrelated user credential capabilities are disabled. The Customer Secret Key is stored only in namespace Secret `lg-registry/mlflow-oci-s3`; manifests contain references, never values. `infra/oke/mlflow.yaml` configures verified HTTPS, path-style addressing and egress limited to cluster DNS plus three resolved OCI endpoint addresses. Refresh those `/32` rules from verified DNS if Oracle changes them.
+
+Existing four-stage workflow `lg-hera-oci-s3-20261227` succeeded in a fresh directory on the existing training PVC, registering `liquiditygraph-hera-lg-hera-oci-s3-20261227` version1/run `91064678625842f18135ef3e4ee22d75`. Proxy and independent OCI-native downloads matched model SHA-256 `6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949`; five reference vectors matched the champion's probabilities and labels. A new-Pod MLflow restart retrieved identical new and historical artifacts. Seven PVC identities,800 dataset objects/107,374,182,613 bytes, original registry entry and serving champion digest remain unchanged. Batch is restored; Trino catalog durability remains partial.
+
+The isolated artifact bucket contains8 objects/207,386 bytes. Nine focused tests passed; local CI (`make check`) passed212 tests/7 skips at86.11% coverage plus lint/format. Hosted CI was not dispatched because it unconditionally rebuilds/scans the unrelated inference image. Latest Usage API rollup:$9.850452 total/$2.709149 OKE, subject to lag; Console credits not refreshed. Existing `.build/m5/final-acceptance.json` records the scoped PASS and evidence hashes; current evidence/manual resource identities are under ignored `.build/mlflow-oci-authorized/`. Credentials were checked absent from tracked/task evidence and were not archived. No compute, PVC or image was provisioned/rebuilt; KFP/MinIO/GCP-specific criteria remain unchanged.
+
+For reproduction, create the dedicated identity/private bucket with the architecture's exact object-only policy, transfer its key directly into the namespace Secret, preserve SQLite, and independently verify historical files at matching S3 keys before applying `infra/oke/mlflow.yaml`. Reuse the qualified workflow with a fresh test directory/name. A clone contains no credentials, registry state or approvals. Never roll the destination back to local storage without first copying/verifying newer S3-only artifacts into matching local paths.
+
+### M5.6 credential revocation — not executed
+
+After separately authorized retirement, freeze artifact writes, export/verify all required S3 artifacts and registry metadata, and scale MLflow down. Customer Secret Keys do not expire automatically: target revocation remains January21. Run this Python with the existing OCI CLI interpreter `/home/pnmynh/.local/share/uv/tools/oci-cli/bin/python`. It revokes only the dedicated user's named MLflow key without printing either key component:
+
+```python
+import oci
+
+cfg = oci.config.from_file()
+iam = oci.identity.IdentityClient(cfg)
+users = oci.pagination.list_call_get_all_results(
+    iam.list_users,
+    compartment_id=cfg["tenancy"],
+    name="liquiditygraph-mlflow-artifacts",
+).data
+assert len(users) == 1, "Expected one dedicated MLflow user"
+keys = [
+    k
+    for k in iam.list_customer_secret_keys(user_id=users[0].id).data
+    if k.display_name == "mlflow-artifacts"
+]
+assert len(keys) == 1, "Inspect missing or ambiguous key metadata"
+for key in keys:
+    iam.delete_customer_secret_key(
+        user_id=users[0].id,
+        customer_secret_key_id=key.id,
+    )
+assert not any(
+    k.display_name == "mlflow-artifacts"
+    for k in iam.list_customer_secret_keys(user_id=users[0].id).data
+)
+print("Dedicated MLflow customer key revoked")
+```
+
+Then remove its namespace Secret, while MLflow remains stopped:
+
+```bash
+kubectl --kubeconfig .build/m5/oke.kubeconfig -n lg-registry delete secret mlflow-oci-s3
+```
+
+Artifact access fails after revocation until another authorized key is configured; OCI propagation may lag. Remove the dedicated policy/membership/group/user only under reviewed M5.6 scope. Retain/delete the isolated bucket separately after verified export. These manually created IAM/bucket resources supplement Terraform inventory and will not be removed by existing Terraform destroy plans. Dataset storage and unrelated identities remain excluded. No revocation or teardown was executed.
 
 ## Development and verification
 
