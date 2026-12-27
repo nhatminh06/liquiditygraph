@@ -5,9 +5,9 @@ metadata:
   namespace: argocd
 spec:
   sourceRepos:
-    - git@github.com:nhatminh06/liquiditygraph.git
+    - ssh://git@ssh.github.com:443/nhatminh06/liquiditygraph.git
   destinations:
-    - server: https://kubernetes.default.svc
+    - server: https://kubernetes.default.svc.cluster.local
       namespace: argocd-gitops-smoke
   namespaceResourceWhitelist:
     - group: ""
@@ -21,11 +21,11 @@ metadata:
 spec:
   project: liquiditygraph-gitops-smoke
   source:
-    repoURL: git@github.com:nhatminh06/liquiditygraph.git
+    repoURL: ssh://git@ssh.github.com:443/nhatminh06/liquiditygraph.git
     targetRevision: 3a01b2905719f5b53cb7d9e1c03b6f4f9b436866
     path: infra/oke/argocd-smoke
   destination:
-    server: https://kubernetes.default.svc
+    server: https://kubernetes.default.svc.cluster.local
     namespace: argocd-gitops-smoke
   syncPolicy:
     automated:
