@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "authorization": "build-trial",
+  "authorization": "release",
   "registry": {
     "name": "liquiditygraph-hera-lg-hera-oke-m5",
     "version": "1",

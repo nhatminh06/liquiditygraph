@@ -92,7 +92,7 @@ def test_secret_staging_rejects_cross_simulation_config(tmp_path):
     assert not target.exists()
 
 
-def test_release_build_uses_hosted_runner_exact_approval_and_opt_in_publication():
+def test_release_build_uses_hosted_runner_and_main_only_exact_approval():
     from pathlib import Path
 
     import yaml
@@ -107,15 +107,23 @@ def test_release_build_uses_hosted_runner_exact_approval_and_opt_in_publication(
         if x.get("name") == "Build isolated qualification image (never published)"
     )
     assert qualification_build["if"] == "github.event_name != 'workflow_dispatch'"
+    for job_name in ("authorize-release", "approved-release-image"):
+        job = workflow["jobs"][job_name]
+        assert "github.actor == 'nhatminh06'" in job["if"]
+        assert "github.triggering_actor == 'nhatminh06'" in job["if"]
+        assert "github.run_attempt == 1" in job["if"]
+        assert "refs/heads/main" in job["if"]
+        assert "github.sha == inputs.approved_commit" in job["if"]
+        assert "github.workflow_sha == inputs.approved_commit" in job["if"]
+
     job = workflow["jobs"]["approved-release-image"]
     assert job["runs-on"] == "ubuntu-latest"
     assert job["environment"] == "approved-release"
     assert job["needs"] == ["qualify", "authorize-release"]
-    assert "github.actor == 'nhatminh06'" in job["if"]
-    assert "github.triggering_actor == 'nhatminh06'" in job["if"]
-    assert "github.run_attempt == 1" in job["if"]
-    assert "improvement/v1.0.1-mlflow-release" in job["if"]
-    assert "github.sha == inputs.approved_commit" in job["if"]
+    authorize = workflow["jobs"]["authorize-release"]["steps"][0]["run"]
+    assert 'test "$GITHUB_REF" = refs/heads/main' in authorize
+    assert "@refs/heads/main" in authorize
+    assert 'test "$APPROVED_COMMIT" = "$TRUSTED_COMMIT"' in authorize
     steps = job["steps"]
     retrieve = next(
         x
@@ -136,6 +144,7 @@ def test_release_build_uses_hosted_runner_exact_approval_and_opt_in_publication(
     check = next(x for x in steps if x.get("name") == "Check release inputs")
     assert "APPROVED_PUBLICATION_COMMIT" in check["env"]["TRUSTED_PUBLICATION_COMMIT"]
     assert 'test "$TRUSTED_PUBLICATION_COMMIT" = "$GITHUB_SHA"' in check["run"]
+    assert '== "release"' in check["run"]
     smoke = next(
         x
         for x in steps
@@ -147,3 +156,37 @@ def test_release_build_uses_hosted_runner_exact_approval_and_opt_in_publication(
         "--resource memory=2g"
         in next(x for x in steps if x.get("id") == "security-scan")["run"]
     )
+
+
+def test_release_manifest_is_explicitly_authorized_and_keeps_qualified_model():
+    import json
+    from pathlib import Path
+
+    approval = json.loads(Path(".github/release-model-v1.0.1.json").read_text())
+    assert approval["authorization"] == "release"
+    assert approval["registry"] == {
+        "name": "liquiditygraph-hera-lg-hera-oke-m5",
+        "version": "1",
+        "run_id": "d5f765b8c72e4ceea4b89976c41513de",
+        "artifact_uri": "mlflow-artifacts:/1/d5f765b8c72e4ceea4b89976c41513de/artifacts",
+    }
+    assert approval["serving"] == {
+        "name": "liquiditygraph-logistic",
+        "version": "1",
+    }
+    assert approval["model_sha256"] == (
+        "6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949"
+    )
+    assert approval["metadata_sha256"] == (
+        "2f2e8eb32e26e5782fc287ba8195279483114aaf7144cd320baf229a1f15b7a1"
+    )
+    assert approval["schema_sha256"] == (
+        "1e3024ededc07f8615c5b177df610722158f16c7c1ed7d12c028a0765f63906f"
+    )
+    assert approval["dataset"]["sha256"] == (
+        "2d1c0cdd47206a35cdddd19ddcc7412cae55e92f8e63410e081b17525b2f3b88"
+    )
+    assert approval["logical_dataset_sha256"] == (
+        "ed2d2769659936fbaa118db52193b834ae93e491511bbb699caf197e9b4d3981"
+    )
+    assert approval["threshold"] == 0.2
