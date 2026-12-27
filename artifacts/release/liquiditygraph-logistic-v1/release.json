@@ -1,0 +1,42 @@
+{
+  "dataset_sha256": "2d1c0cdd47206a35cdddd19ddcc7412cae55e92f8e63410e081b17525b2f3b88",
+  "mlflow_test_metrics": {
+    "average_precision": 0.9416964898103254,
+    "balanced_accuracy": 0.9203048605119355,
+    "brier": 0.0460990827938495,
+    "f1": 0.8465266558966075,
+    "positive": 285.0,
+    "precision": 0.7844311377245509,
+    "recall": 0.9192982456140351,
+    "roc_auc": 0.9768996261144666,
+    "rows": 1200.0
+  },
+  "model_sha256": "6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949",
+  "model_version": 1,
+  "previous_qualified_model_sha256": "6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949",
+  "registered_model": "liquiditygraph-logistic",
+  "registry_run_status": "FINISHED",
+  "registry_version_status": "READY",
+  "run_id": "ce4053d5e4ca42db9aee694b83aab32a",
+  "validation_metrics": {
+    "average_precision": 0.9287123334792632,
+    "balanced_accuracy": 0.9104526890276315,
+    "brier": 0.07512134464910877,
+    "confusion_matrix": [
+      [
+        791,
+        48
+      ],
+      [
+        44,
+        317
+      ]
+    ],
+    "f1": 0.8732782369146006,
+    "positive": 361,
+    "precision": 0.8684931506849315,
+    "recall": 0.8781163434903048,
+    "roc_auc": 0.9674308882424996,
+    "rows": 1200
+  }
+}

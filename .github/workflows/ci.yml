@@ -4,6 +4,9 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      approved_commit:
+        description: Full reviewed commit SHA, matching the APPROVED_RELEASE_COMMIT Environment variable
+        required: false
       approved_model_version:
         description: Explicit approved immutable release model version
         required: false
@@ -100,9 +103,32 @@ jobs:
           for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:18085/readyz && break; sleep 1; done
           uv run python -m scripts.container_smoke
 
+  authorize-release:
+    if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != '' && github.actor == 'nhatminh06' && github.triggering_actor == 'nhatminh06' && github.run_attempt == 1 && github.ref == 'refs/heads/feature/oke-migration' && github.sha == inputs.approved_commit && github.sha == vars.APPROVED_RELEASE_COMMIT && github.workflow_sha == vars.APPROVED_RELEASE_COMMIT
+    runs-on: ubuntu-latest
+    environment: approved-release
+    steps:
+      - name: Verify owner dispatch and approved workflow revision
+        env:
+          APPROVED_COMMIT: ${{ inputs.approved_commit }}
+          TRUSTED_COMMIT: ${{ vars.APPROVED_RELEASE_COMMIT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = nhatminh06/liquiditygraph
+          test "$GITHUB_ACTOR" = nhatminh06
+          test "$GITHUB_TRIGGERING_ACTOR" = nhatminh06
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_REF" = refs/heads/feature/oke-migration
+          test "$GITHUB_WORKFLOW_REF" = nhatminh06/liquiditygraph/.github/workflows/ci.yml@refs/heads/feature/oke-migration
+          [[ "$TRUSTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          test "$APPROVED_COMMIT" = "$TRUSTED_COMMIT"
+          test "$GITHUB_SHA" = "$TRUSTED_COMMIT"
+          test "$GITHUB_WORKFLOW_SHA" = "$TRUSTED_COMMIT"
+
   approved-release-image:
-    if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != ''
-    needs: qualify
+    if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != '' && github.actor == 'nhatminh06' && github.triggering_actor == 'nhatminh06' && github.run_attempt == 1 && github.ref == 'refs/heads/feature/oke-migration' && github.sha == inputs.approved_commit && github.sha == vars.APPROVED_RELEASE_COMMIT && github.workflow_sha == vars.APPROVED_RELEASE_COMMIT
+    needs: [qualify, authorize-release]
     environment: approved-release
     runs-on: ubuntu-latest
     permissions:
@@ -110,8 +136,6 @@ jobs:
     env:
       APPROVED_MODEL_NAME: ${{ inputs.approved_model_name }}
       APPROVED_MODEL_VERSION: ${{ inputs.approved_model_version }}
-      TRUSTED_REGISTRY: ${{ secrets.APPROVED_MLFLOW_REGISTRY }}
-      MLFLOW_TRACKING_TOKEN: ${{ secrets.APPROVED_MLFLOW_TOKEN }}
       OCIR_HOST: ord.ocir.io
       OCIR_NAMESPACE: axn1bzjvniqc
       OCIR_REPOSITORY: liquiditygraph/inference
@@ -120,17 +144,38 @@ jobs:
       - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9
         with:
           version: '0.13.0'
-      - name: Reject missing release authorization configuration
+      - name: Check release inputs
         run: |
-          test -n "$TRUSTED_REGISTRY" && test -n "$MLFLOW_TRACKING_TOKEN"
           test -n "$APPROVED_MODEL_NAME" && test -n "$APPROVED_MODEL_VERSION"
           case "$APPROVED_MODEL_VERSION" in *[!0-9]*) exit 1;; esac
       - run: uv sync --locked
-      - name: Stage approved version (never CI qualification alias)
+      - name: Stage and verify commit-pinned model artifact
+        shell: bash
         run: |
-          mkdir -p .build
-          uv export --only-group inference --format requirements-txt --output-file .build/requirements.txt
-          uv run python -m liquiditygraph.bundle --registry "$TRUSTED_REGISTRY" --name "$APPROVED_MODEL_NAME" --version "$APPROVED_MODEL_VERSION" --output .build/model
+          set -euo pipefail
+          source_dir=artifacts/release/liquiditygraph-logistic-v1
+          mkdir -p .build/model
+          cp "$source_dir"/{model.pkl,metadata.json,bundle.json,release.json} .build/model/
+          uv run python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from liquiditygraph.bundle import load_bundle
+          path = Path('.build/model')
+          payload, metadata, identity = load_bundle(path)
+          release = json.loads((path / 'release.json').read_text())
+          assert identity['model'] == 'liquiditygraph-logistic'
+          assert identity['model'] == os.environ['APPROVED_MODEL_NAME']
+          assert identity['version'] == os.environ['APPROVED_MODEL_VERSION']
+          assert identity['run_id'] == release['run_id']
+          assert release['registry_run_status'] == 'FINISHED'
+          assert release['registry_version_status'] == 'READY'
+          assert identity['sha256'] == release['model_sha256']
+          assert identity['sha256'] == release['previous_qualified_model_sha256']
+          assert identity['dataset']['sha256'] == release['dataset_sha256']
+          assert identity['dataset']['sha256'] == '2d1c0cdd47206a35cdddd19ddcc7412cae55e92f8e63410e081b17525b2f3b88'
+          assert release['validation_metrics']['rows'] == 1200
+          print(f"Verified model {identity['model']} version {identity['version']} from run {identity['run_id']}; SHA-256 {identity['sha256']}")
+          PY
       - name: Build and scan the release image before publication
         id: security-scan
         run: |
