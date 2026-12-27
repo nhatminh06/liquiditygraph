@@ -22,8 +22,8 @@ spec:
   project: liquiditygraph-inference
   source:
     repoURL: ssh://git@ssh.github.com:443/nhatminh06/liquiditygraph.git
-    targetRevision: feature/oke-migration
-    path: infra/oke/inference-promotion
+    targetRevision: 248b3c0ce938ea898637915a62ee17ce6ba65114
+    path: infra/oke/inference-rollback
   destination:
     server: https://kubernetes.default.svc.cluster.local
     namespace: liquiditygraph
