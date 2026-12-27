@@ -1,0 +1,33 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: liquiditygraph-gitops-smoke
+  namespace: argocd
+spec:
+  sourceRepos:
+    - git@github.com:nhatminh06/liquiditygraph.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd-gitops-smoke
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ConfigMap
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: liquiditygraph-gitops-smoke
+  namespace: argocd
+spec:
+  project: liquiditygraph-gitops-smoke
+  source:
+    repoURL: git@github.com:nhatminh06/liquiditygraph.git
+    targetRevision: 3a01b2905719f5b53cb7d9e1c03b6f4f9b436866
+    path: infra/oke/argocd-smoke
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd-gitops-smoke
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
