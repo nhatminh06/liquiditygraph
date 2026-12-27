@@ -2,53 +2,57 @@
 
 ```mermaid
 flowchart LR
-  Owner[Owner via trusted SSH] --> OldVM[Original OCI E5 VM / private K3s API]
+  Owner[Owner on trusted private access] --> OldVM[Original OCI VM / frozen K3s]
   Owner --> OKEAPI[Private OKE API through trusted tunnel]
-  subgraph OCI[Existing OCI tenancy and private Object Storage]
-    OS[Private Object Storage: 100 GiB / 800 objects]
-    subgraph K3S[Original single-node K3s — frozen, not cut over]
-      K3SCore[Historical streaming and observability releases]
+  GitHub[Private GitHub repository and Actions] -->|owner-authorized release| OCIR[Private OCIR / immutable image digest]
+  GitHub -->|reviewed Git revision| Argo[Private Argo CD / manual sync]
+  Argo --> OKEAPI
+  OCIR -->|worker digest-pinned pull| OKE
+  subgraph OCI[Existing OCI tenancy]
+    OS[Private Object Storage / 100 GiB stored]
+    subgraph K3S[Original single-node K3s / preserved, no cutover]
+      K3SCore[Historical streaming and observability]
       K3SPVC[Protected Kafka / Redis / Flink PVCs]
       K3SCore --- K3SPVC
     end
-    subgraph OKE[New private single-worker OKE — sequential candidate profiles]
+    subgraph OKE[Private single-worker OKE / sequential profiles]
+      Profile[Operator selects streaming, batch, serving or training]
       Producer[Synthetic producer] --> Kafka[Kafka persistent log]
       Kafka --> Flink[Flink event-time windows]
       Flink --> Features[Kafka feature topic]
       Features --> Materializer[Feature materializer]
       Materializer --> Redis[Redis persistent snapshots]
       Redis --> API[FastAPI inference]
-      API --> Decisions[Anomaly decisions / Kafka]
+      API --> Decisions[Anomaly decisions]
       Decisions --> Adapter[Bounded CloudEvent adapter]
-      Adapter --> Eventing[Private Knative Eventing channel]
-      Auth[Private NGINX authentication] --> API
-      Airflow[Finite Airflow scheduler] --> Spark[Spark / Delta batch stage]
-      Spark --> Delta[Delta tables on retained batch PVC]
+      Adapter --> Eventing[Private Knative InMemoryChannel]
+      Auth[Private NGINX gateway] --> API
+      Airflow[Airflow scheduler] --> Spark[Spark batch stage]
+      Spark --> Delta[Delta tables / retained batch PVC]
       Delta --> Trino[Private Trino SQL]
-      DVC[DVC identity: 7200 training rows] --> Hera[Hera-authored Argo DAG]
+      DVC[DVC dataset / 7,200 training rows] --> Hera[Hera-authored Argo workflow]
       Hera --> Train[Preprocess / train / evaluate]
       Train --> MLflow[Private MLflow registry and artifacts]
-      Bundle[Qualified model bundle] --> API
+      Bundle[Checksum-qualified model bundle] --> API
       Bundle --> KServe[Private KServe / Knative Serving / Kourier]
       API --> Observability[Prometheus / Grafana / Loki / Tempo]
-      DVC -. bounded reference sample .-> Drift[Deterministic Evidently qualification]
-      TrainingPVC[Dedicated training artifact PVC]
-      Train --> TrainingPVC
+      DVC -. bounded reference sample .-> Drift[Deterministic Evidently report]
+      Train --> TrainingPVC[Dedicated training PVC]
     end
     OS --> Stage[Bounded checksum-verified partition staging]
     Stage --> Spark
   end
-  OldVM --> K3S
+  OldVM --> K3SCore
   OKEAPI --> OKE
 ```
 
-The batch edge uses staged local partitions, not native Spark-to-OCI access. The model bundle is checksum-qualified; training creates a candidate in MLflow and does not automatically promote it into inference. The OKE chain uses fresh synthetic input and shares no historical Kafka offsets or Redis snapshots with the frozen K3s cluster. The diagram shows accepted components, not simultaneous activation. Public observations, synthetic transactions and simulated exposures remain distinct; synthetic metrics establish software behavior only.
+The diagram shows accepted components, not simultaneous activation. Batch input uses bounded checksum-verified partitions; full100GiB Spark processing is not accepted. Standalone Hera is accepted, while full Kubeflow Pipelines, genuine MinIO and GCP-specific runtime requirements remain deferred. The model bundle is checksum-qualified; training registers a candidate in MLflow and does not automatically promote it into inference. OKE uses fresh synthetic input and shares no historical Kafka offsets or Redis snapshots with frozen K3s. Public observations, synthetic transactions and simulated exposures remain distinct; synthetic metrics establish software behavior only.
 
 ## Delivery and operations
 
-OCI is the actual cloud qualification target. Original K3s Helm revisions1 and10 remain frozen; the new private OKE candidate is deployed separately. `scripts/oci_workload_profile.py` is the original K3s-only helper and does not operate OKE. The OKE batch selection keeps Trino Ready and scales Flink JM/TM, materializer and Hera controller to0; KServe predictor replicas remain Knative-autoscaler-owned. OKE limits are6CPU/24GiB aggregate workload limits with30GiB free disk reserve; current observed Pod limits are5.3CPU/20.5GiB. Local limits remain8GiB containers and40GiB project storage. No cutover, old-VM retirement or automated OCI profile switcher is claimed.
+OCI is the actual cloud deployment and qualification target. The accepted inference image was published to private OCIR and promoted by manually synchronized Argo CD. Original K3s Helm revisions1 and10 remain frozen, with no cutover. `scripts/oci_workload_profile.py` remains K3s-only; OKE profile transitions are explicit operator scaling. At the M5.5 snapshot, OKE is in batch plus GitOps: Trino is Ready; Flink JM/TM, materializer and Hera controller are suspended; KServe remains Knative-autoscaler-owned. The OKE workload ceiling is6CPU/24GiB with a30GiB free-disk reserve. `kubectl top` is unavailable because the Metrics API is not installed; the fresh authenticated kubelet sample and declared Pod limits are recorded in ignored `.build/m5/m55/live-snapshot.json`. No cutover, old-VM retirement or automated OKE profile switcher is claimed.
 
-All application endpoints are private. Runtime artifacts, scans, SBOMs, approvals, Terraform state and datasets remain outside Git. Production gates remain strict; digest-specific educational exceptions expire January21,2027. Argo CD and hosted OCI publication are not active: the current Argo CD image has unresolved findings, and the private migration branch/registry CI credentials are not remotely configured. No public endpoint, cutover, push, merge or automatic deployment is authorized by documentation. Full application Helm reconciliation remains deferred after failed upgrades; accepted values must be preserved during separately reviewed maintenance. Local GitOps acceptance is historical and does not imply OCI GitOps reconciliation.
+All application endpoints are private. Runtime artifacts, scans, SBOMs, approvals, Terraform state and dataset objects remain outside Git. Production gates remain strict; digest-specific educational exceptions are development-only and expire January21,2027. GitHub Actions published the approved inference digest; Argo CD is configured for manual promotion and is Synced/Healthy at the approved inference revision. No public endpoint, main-branch merge, release tag, visibility change, cutover or automatic deployment is authorized by this documentation. Full application Helm reconciliation remains deferred after failed upgrades; accepted values must be preserved during separately reviewed maintenance. Full KFP, MinIO licensing and GCP-specific cloud requirements remain deferred.
 
 The sections below preserve milestone decisions and historical qualification evidence. Later dated entries supersede earlier blocked/planned statuses. Current reproducible operations and acceptance boundaries are consolidated in [README](../README.md).
 
