@@ -120,7 +120,11 @@ def test_training_and_registry_remain_private_and_csi_backed():
                     assert (
                         pod["containers"][0]["resources"]["limits"]["memory"] == "4Gi"
                     )
-                    env = {x["name"]: x["value"] for x in pod["containers"][0]["env"]}
+                    env = {
+                        x["name"]: x["value"]
+                        for x in pod["containers"][0]["env"]
+                        if "value" in x
+                    }
                     assert env["OPENBLAS_NUM_THREADS"] == "1"
                 if item["metadata"]["name"] == "workflow-controller":
                     assert item["spec"]["replicas"] == 0
@@ -190,3 +194,44 @@ def test_kserve_uses_private_digest_pinned_zero_scale_candidate():
     assert container["resources"]["limits"] == {"cpu": "150m", "memory": "1Gi"}
     assert container["securityContext"]["runAsUser"] == 10001
     assert container["securityContext"]["allowPrivilegeEscalation"] is False
+
+
+def test_mlflow_s3_configuration_preserves_registry_and_limits_credentials_and_egress():
+    import ipaddress
+
+    resources = documents("mlflow.yaml")
+    assert not any(x["kind"] == "Secret" for x in resources)
+    deployment = next(x for x in resources if x["kind"] == "Deployment")
+    pod = deployment["spec"]["template"]["spec"]
+    container = pod["containers"][0]
+    args = container["args"]
+    assert args[args.index("--backend-store-uri") + 1] == "sqlite:////data/mlflow.db"
+    assert args[args.index("--artifacts-destination") + 1] == (
+        "s3://liquiditygraph-mlflow-artifacts-dev/mlflow/"
+    )
+    assert "--serve-artifacts" in args and "--default-artifact-root" not in args
+    assert any(
+        v.get("persistentVolumeClaim", {}).get("claimName") == "mlflow-data"
+        for v in pod["volumes"]
+    )
+    env = {v["name"]: v for v in container["env"]}
+    for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
+        assert env[key] == {
+            "name": key,
+            "valueFrom": {"secretKeyRef": {"name": "mlflow-oci-s3", "key": key}},
+        }
+    assert env["MLFLOW_S3_ENDPOINT_URL"]["value"].startswith("https://")
+    assert "MLFLOW_S3_IGNORE_TLS" not in env
+    assert env["AWS_EC2_METADATA_DISABLED"]["value"] == "true"
+    config = next(x for x in resources if x["kind"] == "ConfigMap")
+    assert "addressing_style = path" in config["data"]["config"]
+    policy = next(x for x in resources if x["kind"] == "NetworkPolicy")
+    dns, https = policy["spec"]["egress"]
+    assert {p["port"] for p in dns["ports"]} == {53}
+    assert dns["to"][0]["namespaceSelector"]["matchLabels"] == {
+        "kubernetes.io/metadata.name": "kube-system"
+    }
+    assert https["ports"] == [{"protocol": "TCP", "port": 443}]
+    assert all(
+        ipaddress.ip_network(x["ipBlock"]["cidr"]).prefixlen == 32 for x in https["to"]
+    )

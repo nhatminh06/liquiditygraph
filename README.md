@@ -54,11 +54,48 @@ The independent MLflow artifact readback for workflow `lg-hera-20261226-r3` veri
 
 ## MLflow artifact storage — Module III follow-up
 
-**BLOCKED pending credential authorization (2026-12-27).** Read-only inspection of OKE MLflow3.19.0 confirms SQLite registry metadata at `/data/mlflow.db` and proxied artifacts at `/data/artifacts`, both on the retained `lg-registry/mlflow-data` CSI PVC. This is cloud block storage, not OCI Object Storage artifact storage. The deployed server has no S3 endpoint or credential reference; no usable S3 pair was found in the checked cluster Secret key metadata, local environment or shared credential location. [OCI S3 compatibility requires an access-key/customer-secret-key pair](https://docs.oracle.com/en-us/iaas/Content/Identity/access/working-with-customer-secret-keys.htm). The OCI signing key and registry pull credential are separate credentials.
+**PASS for OCI artifact storage (2026-12-27); GCP-specific wording remains unresolved.** MLflow3.19.0 proxies artifacts through OCI's S3-compatible API into the isolated private bucket `liquiditygraph-mlflow-artifacts-dev`, prefix `mlflow/`. The separate100GiB dataset bucket is unchanged. SQLite metadata stays at `/data/mlflow.db` on retained `lg-registry/mlflow-data`; its pre-change backup is `/data/backups/before-oci-s3.db`. Four historical artifact files remain unchanged at `/data/artifacts` and were independently verified in S3 at identical relative keys before switching the destination. Existing registry URIs still resolve after restart.
 
-No deployment, credential, network policy, training run or restart was changed. The existing registered model checksum remains `6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949`; seven PVC UIDs/Bound states and all800 dataset objects/107,374,182,613 bytes match prior evidence. The existing consolidated report `.build/m5/final-acceptance.json` now records this separate blocked criterion; scoped evidence is under ignored `.build/mlflow-oci/`. Prior bounded portfolio acceptance does not imply this criterion passed.
+Dedicated IAM user/group/policy: `liquiditygraph-mlflow-artifacts`. Access permits object listing only in that bucket and read/create/overwrite only under `mlflow/*`, with no delete, bucket-management or tenancy-wide grant. Actual credential tests denied dataset listing, outside-prefix writes and deletion. Unrelated user credential capabilities are disabled. The Customer Secret Key is stored only in namespace Secret `lg-registry/mlflow-oci-s3`; manifests contain references, never values. `infra/oke/mlflow.yaml` configures verified HTTPS, path-style addressing and egress limited to cluster DNS plus three resolved OCI endpoint addresses. Refresh those `/32` rules from verified DNS if Oracle changes them.
 
-To continue, the owner must securely supply an existing appropriately scoped S3 pair or authorize creation/permission setup; do not paste keys into chat or commit them. After authorization, use a dedicated prefix such as `mlflow-artifacts/oke-v1/` in the existing private bucket, server-only Secret references and reviewed DNS/HTTPS egress. Existing `mlflow-artifacts:/` run URIs resolve through the server destination: preserve and independently verify historical artifact paths before switching that destination. Keep the SQLite database, model history and retained PVC. Focused tests:8 passed. Local CI (`make check`):211 passed/7 skipped,86.11% coverage; lint/format passed. Hosted CI was not dispatched because it unconditionally rebuilds/scans a qualification image. Latest Usage API rollup:$9.850452 total/$2.709149 OKE, subject to lag; Console credits not refreshed. The requested test-model upload/download, prediction parity and post-restart retrieval remain **NOT RUN**; no OCI S3 integration PASS is claimed. KFP/MinIO and GCP-specific criteria remain unchanged.
+Existing four-stage workflow `lg-hera-oci-s3-20261227` succeeded in a fresh directory on the existing training PVC, registering `liquiditygraph-hera-lg-hera-oci-s3-20261227` version1/run `91064678625842f18135ef3e4ee22d75`. Proxy and independent OCI-native downloads matched model SHA-256 `6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949`; five reference vectors matched the champion's probabilities and labels. A new-Pod MLflow restart retrieved identical new and historical artifacts. Seven PVC identities,800 dataset objects/107,374,182,613 bytes, original registry entry and serving champion digest remain unchanged. Batch is restored; Trino catalog durability remains partial.
+
+The isolated artifact bucket contains8 objects/207,386 bytes. Nine focused tests passed; local CI (`make check`) passed212 tests/7 skips at86.11% coverage plus lint/format. Hosted CI was not dispatched because it unconditionally rebuilds/scans the unrelated inference image. Latest Usage API rollup:$9.850452 total/$2.709149 OKE, subject to lag; Console credits not refreshed. Existing `.build/m5/final-acceptance.json` records the scoped PASS and evidence hashes; current evidence/manual resource identities are under ignored `.build/mlflow-oci-authorized/`. Credentials were checked absent from tracked/task evidence and were not archived. No compute, PVC or image was provisioned/rebuilt; KFP/MinIO/GCP-specific criteria remain unchanged.
+
+For reproduction, create the dedicated identity/private bucket with the architecture's exact object-only policy, transfer its key directly into the namespace Secret, preserve SQLite, and independently verify historical files at matching S3 keys before applying `infra/oke/mlflow.yaml`. Reuse the qualified workflow with a fresh test directory/name. A clone contains no credentials, registry state or approvals. Never roll the destination back to local storage without first copying/verifying newer S3-only artifacts into matching local paths.
+
+### M5.6 credential revocation — not executed
+
+After separately authorized retirement, freeze artifact writes, export/verify all required S3 artifacts and registry metadata, and scale MLflow down. Customer Secret Keys do not expire automatically: target revocation remains January21. Run this Python with the existing OCI CLI interpreter `/home/pnmynh/.local/share/uv/tools/oci-cli/bin/python`. It revokes only the dedicated user's named MLflow key without printing either key component:
+
+```python
+import oci
+cfg = oci.config.from_file()
+iam = oci.identity.IdentityClient(cfg)
+users = oci.pagination.list_call_get_all_results(
+    iam.list_users, compartment_id=cfg["tenancy"],
+    name="liquiditygraph-mlflow-artifacts",
+).data
+assert len(users) == 1, "Expected one dedicated MLflow user"
+keys = [k for k in iam.list_customer_secret_keys(user_id=users[0].id).data
+        if k.display_name == "mlflow-artifacts"]
+assert len(keys) == 1, "Inspect missing or ambiguous key metadata"
+for key in keys:
+    iam.delete_customer_secret_key(
+        user_id=users[0].id, customer_secret_key_id=key.id,
+    )
+assert not any(k.display_name == "mlflow-artifacts"
+               for k in iam.list_customer_secret_keys(user_id=users[0].id).data)
+print("Dedicated MLflow customer key revoked")
+```
+
+Then remove its namespace Secret, while MLflow remains stopped:
+
+```bash
+kubectl --kubeconfig .build/m5/oke.kubeconfig -n lg-registry delete secret mlflow-oci-s3
+```
+
+Artifact access fails after revocation until another authorized key is configured; OCI propagation may lag. Remove the dedicated policy/membership/group/user only under reviewed M5.6 scope. Retain/delete the isolated bucket separately after verified export. These manually created IAM/bucket resources supplement Terraform inventory and will not be removed by existing Terraform destroy plans. Dataset storage and unrelated identities remain excluded. No revocation or teardown was executed.
 
 ## Development and verification
 

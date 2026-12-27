@@ -9,7 +9,8 @@ flowchart LR
   Argo --> OKEAPI
   OCIR -->|worker digest-pinned pull| OKE
   subgraph OCI[Existing OCI tenancy]
-    OS[Private Object Storage / 100 GiB stored]
+    OS[Private dataset Object Storage / 100 GiB stored]
+    ArtifactOS[Isolated private MLflow artifact bucket]
     subgraph K3S[Original single-node K3s / preserved, no cutover]
       K3SCore[Historical streaming and observability]
       K3SPVC[Protected Kafka / Redis / Flink PVCs]
@@ -32,7 +33,9 @@ flowchart LR
       Delta --> Trino[Private Trino SQL]
       DVC[DVC dataset / 7,200 training rows] --> Hera[Hera-authored Argo workflow]
       Hera --> Train[Preprocess / train / evaluate]
-      Train --> MLflow[Private MLflow registry and artifacts]
+      Train --> MLflow[Private MLflow / SQLite registry on PVC]
+      MLflow -->|proxied S3 over verified TLS| ArtifactOS
+      MLflow --- RegistryPVC[Retained SQLite and historical artifact PVC]
       Bundle[Checksum-qualified model bundle] --> API
       Bundle --> KServe[Private KServe / Knative Serving / Kourier]
       API --> Observability[Prometheus / Grafana / Loki / Tempo]
@@ -55,6 +58,21 @@ OCI is the actual cloud deployment and qualification target. The accepted infere
 All application endpoints are private. Runtime artifacts, scans, SBOMs, approvals, Terraform state and dataset objects remain outside Git. Production gates remain strict; digest-specific educational exceptions are development-only and expire January21,2027. GitHub Actions published the approved inference digest; Argo CD is configured for manual promotion and is Synced/Healthy at the approved inference revision. No public endpoint, main-branch merge, release tag, visibility change, cutover or automatic deployment is authorized by this documentation. Full application Helm reconciliation remains deferred after failed upgrades; accepted values must be preserved during separately reviewed maintenance. Full KFP, MinIO licensing and GCP-specific cloud requirements remain deferred.
 
 The sections below preserve milestone decisions and historical qualification evidence. Later dated entries supersede earlier blocked/planned statuses. Current reproducible operations and acceptance boundaries are consolidated in [README](../README.md).
+
+## MLflow OCI artifact storage (2026-12-27)
+
+The owner authorized the dedicated identity/customer key and isolated private artifact bucket. Shared-bucket listing could expose dataset metadata, so `liquiditygraph-mlflow-artifacts-dev` separates artifacts from the dataset bucket. Namespace Secret `lg-registry/mlflow-oci-s3` supplies only server credentials; values are excluded from Git/evidence. The user/group/policy is named `liquiditygraph-mlflow-artifacts`. Only Customer Secret Key capability is enabled; the user has no administrator membership. The applied child-compartment policy uses exact group/compartment OCIDs, equivalent to:
+
+```text
+Allow group liquiditygraph-mlflow-artifacts to inspect objects in compartment liquiditygraph-oke where target.bucket.name = 'liquiditygraph-mlflow-artifacts-dev'
+Allow group liquiditygraph-mlflow-artifacts to manage objects in compartment liquiditygraph-oke where all {target.bucket.name = 'liquiditygraph-mlflow-artifacts-dev', target.object.name = 'mlflow/*', any {request.permission = 'OBJECT_READ', request.permission = 'OBJECT_CREATE', request.permission = 'OBJECT_OVERWRITE'}}
+```
+
+Actual statements and safe resource IDs are in ignored `.build/mlflow-oci-authorized/identity.json`; there is no `OBJECT_DELETE`, bucket-management or tenancy-wide grant. Actual S3 positive/negative operations qualified the scope. `infra/oke/mlflow.yaml` preserves the immutable image, SQLite URI and retained PVC, adds path-style S3/Secret references, and permits only cluster DNS and TCP443 at verified OCI endpoint IPs134.70.188.1/134.70.192.1/134.70.196.1. Oracle endpoint changes require verified rule updates. Historical files were independently verified under unchanged relative S3 keys before switching the proxy destination. Original files and a SQLite backup remain on the existing PVC; this is not an independent disaster-recovery backup.
+
+The unchanged qualified four-stage workflow used an isolated directory on the existing training PVC and registered a separate test model, not a champion promotion. Independent native/proxy downloads, model checksum, five-vector probability/label parity and new-Pod restart retrieval passed. Final inventory:8 artifact objects/207,386 bytes; seven PVC UIDs and800 dataset object name/size/MD5 values remain unchanged. Batch is restored. The credential required a short propagation interval; no policy broadening resolved authentication. The required primary email was supplied using the owner's explicit selection; the address is not in evidence.
+
+These manually created IAM/user/group/membership/policy/bucket resources are outside existing Terraform state. Include exact identities in M5.6 review, revoke the named key and remove its namespace Secret before separately approved identity/bucket removal. [README](../README.md#m56-credential-revocation--not-executed) contains the credential-safe revocation procedure; keys do not automatically expire. January21 teardown remains. Existing acceptance/evidence records this OCI-specific PASS without claiming GCS/MinIO/KFP compliance.
 
 ## Architecture decisions
 
