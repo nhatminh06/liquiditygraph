@@ -21,7 +21,9 @@ def documents(path: Path):
     return [item for item in yaml.safe_load_all(path.read_text()) if item]
 
 
-def make_chart(destination: Path, *, images=None, pull_secret=None) -> None:
+def make_chart(
+    destination: Path, *, images=None, pull_secret=None, grafana_plugin_image=None
+) -> None:
     templates = destination / "templates"
     templates.mkdir(parents=True, exist_ok=True)
     (destination / "Chart.yaml").write_text(
@@ -128,6 +130,74 @@ def make_chart(destination: Path, *, images=None, pull_secret=None) -> None:
                     ]
                 )
 
+    if grafana_plugin_image:
+        if images is None or not re.fullmatch(
+            r"[^\s]+@sha256:[a-f0-9]{64}", grafana_plugin_image
+        ):
+            raise ValueError("plugin installer requires qualified registry image")
+        script = (ROOT / "infra/oke/install_grafana_plugin.py").read_text()
+        items.append(
+            {
+                "apiVersion": "v1",
+                "kind": "ConfigMap",
+                "metadata": {
+                    "name": "oke-grafana-plugin",
+                    "namespace": "liquiditygraph",
+                },
+                "data": {"install.py": script},
+            }
+        )
+        grafana = next(
+            i
+            for i in items
+            if i["kind"] == "Deployment" and i["metadata"]["name"] == "oci-grafana"
+        )
+        pod = grafana["spec"]["template"]["spec"]
+        pod["securityContext"]["fsGroup"] = 472
+        pod["volumes"].extend(
+            [
+                {"name": "qualified-plugin", "emptyDir": {"sizeLimit": "128Mi"}},
+                {
+                    "name": "plugin-installer",
+                    "configMap": {"name": "oke-grafana-plugin"},
+                },
+            ]
+        )
+        pod["containers"][0]["volumeMounts"].append(
+            {
+                "name": "qualified-plugin",
+                "mountPath": "/var/lib/grafana/plugins",
+                "readOnly": True,
+            }
+        )
+        pod["initContainers"] = [
+            {
+                "name": "qualified-plugin",
+                "image": grafana_plugin_image,
+                "command": ["python", "/installer/install.py"],
+                "securityContext": {
+                    "runAsUser": 472,
+                    "runAsGroup": 472,
+                    "runAsNonRoot": True,
+                    "allowPrivilegeEscalation": False,
+                    "readOnlyRootFilesystem": True,
+                    "capabilities": {"drop": ["ALL"]},
+                },
+                "resources": {
+                    "requests": {"cpu": "25m", "memory": "64Mi"},
+                    "limits": {"cpu": "100m", "memory": "256Mi"},
+                },
+                "volumeMounts": [
+                    {"name": "qualified-plugin", "mountPath": "/plugins"},
+                    {
+                        "name": "plugin-installer",
+                        "mountPath": "/installer",
+                        "readOnly": True,
+                    },
+                ],
+            }
+        ]
+
     (templates / "components.yaml").write_text(
         "".join("---\n" + yaml.safe_dump(item, sort_keys=False) for item in items)
     )
@@ -138,9 +208,11 @@ if __name__ == "__main__":
     parser.add_argument("destination", type=Path)
     parser.add_argument("--images", type=Path)
     parser.add_argument("--pull-secret")
+    parser.add_argument("--grafana-plugin-image")
     args = parser.parse_args()
     make_chart(
         args.destination,
         images=json.loads(args.images.read_text()) if args.images else None,
         pull_secret=args.pull_secret,
+        grafana_plugin_image=args.grafana_plugin_image,
     )

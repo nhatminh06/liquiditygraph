@@ -79,3 +79,22 @@ def test_qualification_uses_private_retained_storage_and_unprivileged_images():
         )
         == 1
     )
+
+
+def test_plugin_checksum_is_required_before_writing(tmp_path):
+    import io
+
+    import pytest
+
+    from infra.oke.install_grafana_plugin import install
+
+    calls = []
+
+    def wrong_archive(url, timeout):
+        calls.append((url, timeout))
+        return io.BytesIO(b"not the approved archive")
+
+    with pytest.raises(ValueError, match="checksum"):
+        install(tmp_path, wrong_archive)
+    assert calls[0][1] == 30
+    assert not list(tmp_path.iterdir())
