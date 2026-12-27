@@ -5,6 +5,7 @@ import hashlib
 import ipaddress
 import json
 import math
+import os
 import shutil
 import tempfile
 import urllib.parse
@@ -209,6 +210,102 @@ def prepare_release(registry, approval, output, name, version):
     return identity
 
 
+def _verify_prepared_release(bundle, approval, name, version):
+    bundle = Path(bundle)
+    approval = json.loads(Path(approval).read_text())
+    source = approval["registry"]
+    serving = approval["serving"]
+    if (
+        not bundle.is_dir()
+        or bundle.is_symlink()
+        or {path.name for path in bundle.iterdir()}
+        != {"bundle.json", "metadata.json", "model.pkl"}
+        or any(
+            not (bundle / filename).is_file() or (bundle / filename).is_symlink()
+            for filename in ("bundle.json", "metadata.json", "model.pkl")
+        )
+        or approval["format"] != 1
+        or approval["authorization"] not in {"build-trial", "release"}
+        or name != source["name"]
+        or str(version) != source["version"]
+        or not str(version).isdigit()
+        or str(version) == "0"
+        or serving["name"]
+        not in {"liquiditygraph-logistic", "liquiditygraph-histogram"}
+        or not serving["version"].isdigit()
+        or int(serving["version"]) < 1
+    ):
+        raise ValueError("explicit approved prepared bundle required")
+
+    identity = json.loads((bundle / "bundle.json").read_text())
+    metadata_bytes = (bundle / "metadata.json").read_bytes()
+    model_bytes = (bundle / "model.pkl").read_bytes()
+    metadata_sha256 = hashlib.sha256(metadata_bytes).hexdigest()
+    model_sha256 = hashlib.sha256(model_bytes).hexdigest()
+    report = json.loads(metadata_bytes)
+    model_type = serving["name"].removeprefix("liquiditygraph-")
+    schema_sha256 = hashlib.sha256(
+        json.dumps(SCHEMA, separators=(",", ":")).encode()
+    ).hexdigest()
+    threshold = approval["threshold"]
+    artifact_parts = (
+        source["artifact_uri"].removeprefix("mlflow-artifacts:/").split("/")
+    )
+    expected_experiment = artifact_parts[0] if len(artifact_parts) == 3 else ""
+    expected = {
+        "model": serving["name"],
+        "version": serving["version"],
+        "run_id": source["run_id"],
+        "experiment_id": expected_experiment,
+        "sha256": approval["model_sha256"],
+        "metadata_sha256": approval["metadata_sha256"],
+        "dataset": approval["dataset"],
+        "source_registry": source,
+    }
+    if (
+        metadata_sha256 != approval["metadata_sha256"]
+        or model_sha256 != approval["model_sha256"]
+        or identity != expected
+        or schema_sha256 != approval["schema_sha256"]
+        or report["schema"] != SCHEMA
+        or report["consumed_dataset"] != approval["dataset"]
+        or report["dataset_sha256"] != approval["logical_dataset_sha256"]
+        or report["model_sha256"] != approval["model_sha256"]
+        or isinstance(threshold, bool)
+        or not isinstance(threshold, (int, float))
+        or not math.isfinite(threshold)
+        or not 0 <= threshold <= 1
+        or report["models"][model_type]["threshold"] != threshold
+        or expected_experiment == ""
+        or artifact_parts[1] != source["run_id"]
+        or artifact_parts[2:] != ["artifacts"]
+    ):
+        raise ValueError("prepared bundle checksum, identity or lineage mismatch")
+    payload, _, _ = load_bundle(bundle)
+    if payload["schema"] != SCHEMA or payload["thresholds"][model_type] != threshold:
+        raise ValueError("prepared model payload mismatch")
+    return identity
+
+
+def stage_release_bundle(bundle, approval, output, name, version):
+    """Verify an owner-prepared bundle, then stage only its pinned bytes for build."""
+    bundle = Path(bundle)
+    output = Path(output)
+    if os.path.lexists(output) or output.resolve().is_relative_to(bundle.resolve()):
+        raise ValueError("unused output outside the prepared bundle required")
+    identity = _verify_prepared_release(bundle, approval, name, version)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(
+        dir=output.parent, prefix="staged-release-"
+    ) as temp:
+        staged = Path(temp) / "model"
+        shutil.copytree(bundle, staged, symlinks=True)
+        if _verify_prepared_release(staged, approval, name, version) != identity:
+            raise ValueError("prepared bundle changed while staging")
+        os.replace(staged, output)
+    return identity
+
+
 def load_bundle(path):
     path = Path(path)
     identity = json.loads((path / "bundle.json").read_text())
@@ -229,14 +326,26 @@ def load_bundle(path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    for key in ("registry", "name", "version", "output"):
-        parser.add_argument("--" + key, required=True)
+    for key in ("registry", "name", "version", "output", "bundle"):
+        parser.add_argument("--" + key)
     parser.add_argument("--approval")
     args = parser.parse_args()
-    if args.approval:
+    if args.bundle:
+        if not all((args.approval, args.name, args.version, args.output)):
+            parser.error(
+                "--bundle requires --approval, --name, --version, and --output"
+            )
+        result = stage_release_bundle(
+            args.bundle, args.approval, args.output, args.name, args.version
+        )
+    elif (
+        args.registry and args.approval and all((args.name, args.version, args.output))
+    ):
         result = prepare_release(
             args.registry, args.approval, args.output, args.name, args.version
         )
-    else:
+    elif all((args.registry, args.name, args.version, args.output)):
         result = prepare(args.registry, args.name, args.version, args.output)
+    else:
+        parser.error("provide either a prepared --bundle or complete registry inputs")
     print(json.dumps(result))

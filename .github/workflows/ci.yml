@@ -141,14 +141,13 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != '' && github.actor == 'nhatminh06' && github.triggering_actor == 'nhatminh06' && github.run_attempt == 1 && github.ref == 'refs/heads/improvement/v1.0.1-mlflow-release' && github.sha == inputs.approved_commit && github.workflow_sha == inputs.approved_commit
     needs: [qualify, authorize-release]
     environment: approved-release
-    runs-on: [self-hosted, linux, x64, liquiditygraph-private-release]
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
     env:
       APPROVED_MODEL_NAME: ${{ inputs.approved_model_name }}
       APPROVED_MODEL_VERSION: ${{ inputs.approved_model_version }}
-      MLFLOW_RELEASE_TRACKING_URI: ${{ vars.MLFLOW_RELEASE_TRACKING_URI }}
       OCIR_HOST: ord.ocir.io
       OCIR_NAMESPACE: axn1bzjvniqc
       OCIR_REPOSITORY: liquiditygraph/inference
@@ -166,7 +165,6 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$APPROVED_MODEL_NAME" && test -n "$APPROVED_MODEL_VERSION"
-          test -n "$MLFLOW_RELEASE_TRACKING_URI"
           docker build --help | grep -- --resource
           if [ "$PUBLISH_IMAGE" = true ]; then
             test "$TRUSTED_PUBLICATION_COMMIT" = "$GITHUB_SHA"
@@ -178,10 +176,10 @@ jobs:
         run: |
           uv export --locked --only-group inference --format requirements-txt --output-file .build/requirements.txt
           test -s .build/requirements.txt
-      - name: Retrieve and verify approved private MLflow model
+      - name: Verify and stage the owner-prepared MLflow release bundle
         run: |
           uv run --locked python -m liquiditygraph.bundle \
-            --registry "$MLFLOW_RELEASE_TRACKING_URI" \
+            --bundle artifacts/release/liquiditygraph-logistic-v1.0.1 \
             --name "$APPROVED_MODEL_NAME" --version "$APPROVED_MODEL_VERSION" \
             --approval .github/release-model-v1.0.1.json --output .build/model
       - name: Build and scan the release image before publication

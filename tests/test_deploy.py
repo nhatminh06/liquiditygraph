@@ -92,7 +92,7 @@ def test_secret_staging_rejects_cross_simulation_config(tmp_path):
     assert not target.exists()
 
 
-def test_release_build_requires_private_runner_exact_approval_and_opt_in_publication():
+def test_release_build_uses_hosted_runner_exact_approval_and_opt_in_publication():
     from pathlib import Path
 
     import yaml
@@ -108,12 +108,7 @@ def test_release_build_requires_private_runner_exact_approval_and_opt_in_publica
     )
     assert qualification_build["if"] == "github.event_name != 'workflow_dispatch'"
     job = workflow["jobs"]["approved-release-image"]
-    assert job["runs-on"] == [
-        "self-hosted",
-        "linux",
-        "x64",
-        "liquiditygraph-private-release",
-    ]
+    assert job["runs-on"] == "ubuntu-latest"
     assert job["environment"] == "approved-release"
     assert job["needs"] == ["qualify", "authorize-release"]
     assert "github.actor == 'nhatminh06'" in job["if"]
@@ -125,10 +120,13 @@ def test_release_build_requires_private_runner_exact_approval_and_opt_in_publica
     retrieve = next(
         x
         for x in steps
-        if x.get("name") == "Retrieve and verify approved private MLflow model"
+        if x.get("name") == "Verify and stage the owner-prepared MLflow release bundle"
+    )
+    assert (
+        "--bundle artifacts/release/liquiditygraph-logistic-v1.0.1" in retrieve["run"]
     )
     assert "--approval .github/release-model-v1.0.1.json" in retrieve["run"]
-    assert "source_dir=" not in retrieve["run"]
+    assert "MLFLOW_RELEASE_TRACKING_URI" not in job["env"]
     publish = next(
         x
         for x in steps
