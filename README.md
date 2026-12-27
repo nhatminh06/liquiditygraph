@@ -5,6 +5,21 @@ LiquidityGraph is an educational financial risk and MLOps platform. Deterministi
 - [Course matrix and unresolved requirements](docs/ROADMAP.md)
 - [Current OCI architecture and historical qualification evidence](docs/ARCHITECTURE.md)
 
+
+## Final acceptance and publication status
+
+**M5.4 PASS for the implemented portfolio scope; full course compliance remains PARTIAL. M5.3 is frozen DEFERRED.** The single consolidated report is `.build/m5/final-acceptance.json`; sensitive/raw evidence remains ignored and must be retained securely.
+
+| Classification | Accepted scope or limitation |
+|---|---|
+| PASS | Streaming/anomaly, bounded Airflow/Spark/Delta/Trino, DVC/MLflow/Hera, FastAPI/KServe/private authentication, observability/drift, best-effort Eventing, OKE/OCIR/CI/manual Argo promotion and retained data |
+| PARTIAL | Trino catalog persistence, FastAPI HPA migration to OKE, full100GiB processing and complete financial/course submission validation |
+| DEFERRED | Full KFP, genuine MinIO, explicitly GCP-specific cloud acceptance, original Helm reconciliation and cloud cutover/retirement |
+
+Final bounded checks found OKE Ready, all active Pods healthy,7 PVCs Bound, workload limits5.75vCPU/23.75GiB, node working set6.08GiB and62.23GiB free disk. Inference is Synced/Healthy and five reference vectors match. Trino required its existing metadata registration replay, then returned `[10000,10000,503736]`; this does not establish catalog persistence. Private NGINX rejected unauthenticated access with401. Dataset inventory/checksums remain800 objects/107,374,182,613 bytes. Current reported cost is$6.782524; the last owner-confirmed promotional balance is still$295.79, not a refreshed balance. The$157.76 forecast assumes48h compute overlap; keeping both computes until January21 projects$259.33 and exceeds the$225 ceiling. Any pause/cutover/teardown requires owner authorization.
+
+M5.5 demo/publication preparation uses the existing procedure below, accepted run evidence and explicit limitations. The migration branch may be reviewed; merge, release tagging, repository visibility changes and cloud retirement remain separate owner decisions. No full KFP or MinIO acceptance is claimed.
+
 ## Verified scope
 
 | Path | Actual acceptance | Boundary |
@@ -73,6 +88,17 @@ Select training, review the generated Workflow and submit it only through the tr
 
 ## Private end-to-end demonstration
 
+M5.5 preparation is ready for a private demonstration and repository review. Use the explicit OKE context for the current platform; the SSH/K3s procedure below is retained for the original accepted environment. Start with:
+
+```bash
+kubectl --kubeconfig .build/m5/oke.kubeconfig get nodes
+kubectl --kubeconfig .build/m5/oke.kubeconfig -n argocd get application liquiditygraph-inference
+kubectl --kubeconfig .build/m5/oke.kubeconfig get pvc -A
+```
+
+Show `.build/m5/final-acceptance.json` as the single consolidated acceptance report. Use its evidence links for pipeline runs instead of resubmitting workloads. The current OKE batch table is `delta.batch.airflow` with10,000 records; the1,091,693-record batch is prior OCI acceptance, not the OKE pilot. Trino catalog registration may need the existing Airflow registration task after a restart; the Delta files remain retained. HPA1→2→1 was qualified on original OCI K3s and has not been migrated to FastAPI on OKE. No new release dispatch is needed to demonstrate the accepted image.
+
+
 1. Show remote node health, Helm revisions, protected PVC UIDs, free disk and the selected profile. Show the100GiB object inventory evidence without downloading or regenerating the dataset.
 2. Show the streaming graph, five independently verified feature snapshots, fresh anomaly evidence and matching Eventing receipt IDs. A historical snapshot may exceed the300-second freshness policy; show saved fresh acceptance rather than presenting a stale snapshot as current.
 3. Through an SSH tunnel and remote localhost port forwarding, show NGINX unauthorized rejection and authorized prediction; query Grafana/Prometheus and correlate one saved request ID/trace ID in Loki/Tempo. Keep Basic Auth inside the encrypted SSH connection. Rotate/enter credentials outside Git.
@@ -91,24 +117,24 @@ Production image gates remain strict. Owner-approved development exceptions are 
 
 | Unresolved requirement | Exact boundary |
 |---|---|
-| Kubeflow Pipelines | Standalone Hera/Argo training passed but is not KFP. The KFP API digest has only its CVE-2026-37236 exception;27 HIGH findings and required supporting-image gates remain unresolved. No KFP pipeline executed. |
-| Argo CD and OCI GitOps/CI publication | **M5.2-R1 runtime GitOps PASS; OCI release BLOCKED.** The exact Argo 3.6.7 digest is covered by its owner-approved development exceptions. After a short-lived OCIR refresh, the pinned Redis digest `sha256:301f882cecf327067e27bcb0057198772b91c9cdcb6d37d6971deebee5bea097` was pulled successfully and Argo Core is 3/3 Ready. A private read-only GitHub deploy key fetched commit `3a01b2905719f5b53cb7d9e1c03b6f4f9b436866`; the smoke app was Synced/Healthy, drift reconciled, and `f9859907b349d9c57009343bb30f143390610cfb` → A rollback passed. The pushed branch is hosted-CI green. The `approved-release` Environment now has the two OCIR secret names; the workflow uses the verified commit-pinned local-MLflow artifact and requires the owner-set `APPROVED_RELEASE_COMMIT`. GitHub Pro/Team cannot enforce required reviewers on this private repository. No release workflow has run and no image digest has been published. |
-| Genuine MinIO | AIStor license path unavailable; its image HIGH approval remains separate. OCI Object Storage is not claimed as MinIO acceptance. |
+| Kubeflow Pipelines — DEFERRED by owner | Standalone Hera/Argo training passed but is not KFP. The KFP API digest has only its CVE-2026-37236 exception;27 HIGH findings and required supporting-image gates remain unresolved. No KFP pipeline executed. |
+| Argo CD and OCI GitOps/CI publication | **M5.2-R2 release/GitOps PASS.** The exact Argo 3.6.7 digest is covered by its owner-approved development exceptions. After a short-lived OCIR refresh, the pinned Redis digest `sha256:301f882cecf327067e27bcb0057198772b91c9cdcb6d37d6971deebee5bea097` was pulled successfully and Argo Core is 3/3 Ready. A private read-only GitHub deploy key fetched commit `3a01b2905719f5b53cb7d9e1c03b6f4f9b436866`; the smoke app was Synced/Healthy, drift reconciled, and `f9859907b349d9c57009343bb30f143390610cfb` → A rollback passed. The pushed branch is hosted-CI green. The `approved-release` Environment now has the two OCIR secret names; the workflow uses the verified commit-pinned local-MLflow artifact and requires the owner-set `APPROVED_RELEASE_COMMIT`. GitHub Pro/Team cannot enforce required reviewers on this private repository. Release run52080816978 published the accepted OCIR image; actual manual Argo inference promotion is Synced/Healthy with prediction parity and preserved PVC identities. |
+| Genuine MinIO — DEFERRED | AIStor license path unavailable; its image HIGH approval remains separate. OCI Object Storage is not claimed as MinIO acceptance. |
 | GCP-specific requirements | GKE, GCS and Artifact Registry cloud acceptance remain unexecuted. OCI does not satisfy explicitly GCP-specific wording. Existing GCP Terraform is preserved and no GCP resources were provisioned. |
 | Full-scale processing / submission |100GiB storage is accepted; full100GiB Spark/Trino processing is not. Final course video, pull request review and instructor acceptance remain submission tasks. |
 
-Spending target remains$225 with$75 reserve from owner-confirmed$300 trial credits. The last owner-confirmed promotional balance was$295.79; the read-only Usage API recorded$0.185249 in `liquiditygraph-oke` on Dec27 (daily-rollup data). Budget alerts are not hard caps. Trial expiration is January23,2027 and teardown target January21,2027. Stopped compute still incurs storage charges. Start/stop/destroy procedures remain in the architecture and Terraform module; the migration branch push is owner-authorized, while cloud shutdown, destroy, merge and release promotion still require explicit authorization.
+Spending target remains$225 with$75 reserve from owner-confirmed$300 trial credits. The last owner-confirmed promotional balance was$295.79; the read-only Usage API recorded$6.782524 total, including$1.103209 in `liquiditygraph-oke`, at final acceptance; daily rollups can lag. Budget alerts are not hard caps. Trial expiration is January23,2027 and teardown target January21,2027. Stopped compute still incurs storage charges. Start/stop/destroy procedures remain in the architecture and Terraform module; the migration branch push is owner-authorized, while cloud shutdown, destroy, merge and release promotion still require explicit authorization.
 
 
 ## Publication and merge readiness
 
 The publication review covers30 local implementation commits since local `main` (`8822be15e…`) through baseline `52857a0f…`; local main is an ancestor of the branch. The application/dependency changes, OCI infrastructure, private observability/authentication, bounded batch, dataset uploader, anomaly/Eventing integration, serving and standalone training changes have native regression coverage. Final native verification:201 passed/7 existing opt-in skips,86.11% coverage; Ruff/format passed; Helm validated39 resources over7 renders, including rejected negative fixtures; Argo CD schema/manual-promotion policy and OCI Terraform format/validate passed. GCP Terraform is unchanged, and the Flink savepoint branch/commit are preserved.
 
-The owner-authorized `feature/oke-migration` branch is pushed; do not merge it. Its GitOps smoke Application is pinned to commit `3a01b2905719f5b53cb7d9e1c03b6f4f9b436866` and returned to that revision after testing B and live drift. The private `approved-release` Environment now contains only `OCIR_AUTH_USERNAME` and `OCIR_AUTH_TOKEN`; GitHub Pro/Team does not support required reviewers for private-repository Environments, so the workflow enforces owner-only, first-attempt dispatch from the migration branch at an exact commit. Set Environment variable `APPROVED_RELEASE_COMMIT` to the reviewed full workflow commit SHA. Never paste or commit credential values. The hosted job stages the checksum-verified model bundle committed under `artifacts/release/liquiditygraph-logistic-v1`; no MLflow endpoint or token is required. Dispatch manually from `feature/oke-migration` with model `liquiditygraph-logistic`, version `1`, and `approved_commit` equal to `APPROVED_RELEASE_COMMIT`. No release workflow ran and no image was published. No merge or K3s retirement is authorized.
+The owner-authorized `feature/oke-migration` branch is pushed; do not merge it. Its GitOps smoke Application is pinned to commit `3a01b2905719f5b53cb7d9e1c03b6f4f9b436866` and returned to that revision after testing B and live drift. The private `approved-release` Environment now contains only `OCIR_AUTH_USERNAME` and `OCIR_AUTH_TOKEN`; GitHub Pro/Team does not support required reviewers for private-repository Environments, so the workflow enforces owner-only, first-attempt dispatch from the migration branch at an exact commit. Set Environment variable `APPROVED_RELEASE_COMMIT` to the reviewed full workflow commit SHA. Never paste or commit credential values. The hosted job stages the checksum-verified model bundle committed under `artifacts/release/liquiditygraph-logistic-v1`; no MLflow endpoint or token is required. Dispatch manually from `feature/oke-migration` with model `liquiditygraph-logistic`, version `1`, and `approved_commit` equal to `APPROVED_RELEASE_COMMIT`. Owner-dispatched release run52080816978 passed all three jobs and published the accepted OCIR image; actual Argo inference promotion and rollback passed. No merge or K3s retirement is authorized.
 
 No source/configuration file was deleted where historical qualification or deployment references still exist. Redundant README milestone narration was consolidated here; the architecture/roadmap retain historical evidence. The bounded credential-pattern review found no private-key/common-token patterns in tracked files or the branch commit diff history, and ignore checks passed for sensitive/generated paths. This is not an exhaustive secret-detection guarantee; forced adds can bypass ignore rules. Review the exact staged diff and any future visibility change separately. Machine-readable verification and checksum evidence are retained in ignored `.build/publication/merge-readiness.json`.
 
-## M5 OKE migration — component runtime accepted; cutover and release publication deferred
+## M5 OKE migration — runtime and release accepted; cutover deferred
 
 Current status (2026-12-27): the owner approved both saved plans below. The bastion rule applied; OKE created12 managed resources, but all four repository creates failed because OCI returned `Setting isImmutable is not currently supported`. Image pushes started before that failure was confirmed and auto-created four private repositories in tenancy root. This placement deviation was corrected only after separate preparation/apply approvals: `.build/m5/registry-recovery.tfplan`, SHA-256 `1471041ef2eb891f7c6e8693e91fadea57260953fe8e9f8402924fb629be3f63`, performed0 creates/4 in-place compartment-and-tag updates/0 destroys. All four repositories are now in `liquiditygraph-oke`. Server-side tag immutability is unavailable and explicitly waived for this migration; references must use verified digests, with unused-tag checks before publication. The historical readiness proposal below is superseded by these actual results.
 
