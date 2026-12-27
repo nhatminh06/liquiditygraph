@@ -16,11 +16,7 @@ def kubectl(*args):
 
 
 def targets(profile, deployments):
-    if profile == "training":
-        raise ValueError(
-            "Training profile blocked: KFP image security gates unresolved"
-        )
-    if profile not in {"streaming", "serving", "batch"}:
+    if profile not in {"streaming", "serving", "batch", "training"}:
         raise ValueError("Unknown profile")
     result = []
     for item in deployments:
@@ -32,6 +28,8 @@ def targets(profile, deployments):
             if profile == "serving" and generated:
                 continue
             result.append((ns, name, int(profile == "serving")))
+        elif (ns, name) == ("lg-training", "workflow-controller"):
+            result.append((ns, name, int(profile == "training")))
         elif (ns, name) == ("lg-batch", "trino-delta"):
             result.append((ns, name, int(profile == "batch")))
     return sorted(result, key=lambda x: x[2])
@@ -74,6 +72,21 @@ def main():
     if shutil.disk_usage("/srv/liquiditygraph/data").free < 30 * 1024**3:
         raise ValueError("Disk reserve below 30 GiB")
     deployments = json.loads(kubectl("get", "deployments", "-A", "-o", "json"))["items"]
+    if args.profile != "training" and any(
+        d["metadata"]["namespace"] == "lg-training"
+        and d["metadata"]["name"] == "workflow-controller"
+        for d in deployments
+    ):
+        workflows = json.loads(
+            kubectl("get", "workflows", "-n", "lg-training", "-o", "json")
+        )["items"]
+        if any(
+            w.get("status", {}).get("phase", "Pending") in {"Pending", "Running"}
+            for w in workflows
+        ):
+            raise ValueError(
+                "Active training workflow: wait for completion before switching"
+            )
     plan = targets(args.profile, deployments)
     for ns, name, replicas in plan:
         if not replicas:
