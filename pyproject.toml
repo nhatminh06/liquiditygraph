@@ -56,5 +56,6 @@ addopts = "--cov=liquiditygraph --cov-report=term-missing --cov-fail-under=81"
 line-length = 88
 
 [tool.uv]
+default-groups = ["default"]
 # Trail of Bits compatibility hook supplies the API; original vulnerable binary must stay absent.
 exclude-dependencies = ["orjson"]

@@ -1638,6 +1638,7 @@ wheels = [
 name = "liquiditygraph"
 version = "0.1.0"
 source = { virtual = "." }
+default-groups = ["default"]
 dependencies = [
     { name = "alembic" },
     { name = "boto3" },
