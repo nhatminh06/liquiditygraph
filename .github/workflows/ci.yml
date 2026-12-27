@@ -220,7 +220,8 @@ jobs:
             echo "Refusing to overwrite existing OCIR tag $image_tag" >&2
             exit 1
           fi
-          if ! grep -Eqi 'manifest unknown|no such manifest|name unknown' "$inspect_err"; then
+          if ! grep -Eqi 'manifest unknown|no such manifest|name unknown' "$inspect_err" &&
+             ! grep -Fxq "ERROR: $image_ref: not found" "$inspect_err"; then
             echo 'OCIR tag preflight failed for a reason other than an absent tag' >&2
             sed -n '1,8p' "$inspect_err" >&2
             exit 1
