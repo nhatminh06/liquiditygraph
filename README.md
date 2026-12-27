@@ -24,7 +24,7 @@ Final release preparation (2026-12-27): merged `main` is `a4b2a3a1fcc0f23afbe33e
 
 ## v1.0.1 model retrieval improvement
 
-**Hosted acceptance pending.** Work is on `improvement/v1.0.1-mlflow-release`, retaining the OCI artifact-storage commit `f7ee881` and all intervening history. Owner-published v1.0.0 remains unchanged at `a4b2a3a1fcc0f23afbe33ee6ad8da9322be68ca9`; the draft/preparation notes below are historical.
+**Hosted build acceptance PASS.** Work is on `improvement/v1.0.1-mlflow-release`, retaining the OCI artifact-storage commit `f7ee881` and all intervening history. Owner-published v1.0.0 remains unchanged at `a4b2a3a1fcc0f23afbe33ee6ad8da9322be68ca9`; the draft/preparation notes below are historical.
 
 The OKE registry does not contain the old local-registry `liquiditygraph-logistic` entry. The owner explicitly approved source `liquiditygraph-hera-lg-hera-oke-m5` version1/run `d5f765b8c72e4ceea4b89976c41513de` for this build trial. Its model bytes match the qualified champion. `.github/release-model-v1.0.1.json` pins that exact source, artifact URI, model/metadata checksums, ordered-feature schema hash, physical DVC file identity, separate logical dataset hash and threshold0.2. The serving identity remains `liquiditygraph-logistic` version1; packaged `source_registry` records the actual OKE identity rather than relabeling its registry history.
 
@@ -36,16 +36,18 @@ Owner-only manual dispatch, first-attempt/exact-commit guards, the `approved-rel
 
 The one local trial at implementation commit `862982e089aede101240729a6786a8a07df68cb0` built `liquiditygraph-inference:v101-mlflow-trial-862982e089ae`, image ID `sha256:02a0d07f7d6b843781cb824c35f1c2d98f3255941aa6e437c33389a5030b6c2f` (539,295,237 logical bytes). Actual packaged files matched the live download; Trivy0.77.0 with a still-current cached DB returned0 HIGH/0 CRITICAL, SBOM87 components, and five-vector probability/label plus runtime schema/lineage/threshold checks passed. Build steps were capped2GiB/no swap/1CPU; the hardened smoke container1GiB/1CPU. The owner-authorized kind pause was restored:17 Ready Pods and all3 local PVC UIDs preserved, unchanged8GiB cap. An initial startup API check transiently returned Forbidden; read-only retry passed without RBAC changes. No build/scan/smoke was repeated. Local CI235 passed/7 skips,86.33% coverage; focused tests36 passed.
 
-The hosted release job uses GitHub-hosted Ubuntu, reusing the successful v1.0.0 build/scan/SBOM/parity pipeline. Owner-only, first-attempt and exact-commit guards remain. `publish_image` defaults false; publication still needs separate `APPROVED_PUBLICATION_COMMIT` authorization and a manifest changed to `authorization: release`. The one guarded build-only dispatch is:
+The hosted release job uses GitHub-hosted Ubuntu, reusing the successful v1.0.0 build/scan/SBOM/parity pipeline. Owner-only, first-attempt and exact-commit guards remain. `publish_image` defaults false; publication still needs separate `APPROVED_PUBLICATION_COMMIT` authorization and a manifest changed to `authorization: release`. The guarded build-only dispatch was:
+
+The build-only hosted acceptance passed in [Actions run 52149220989](https://github.com/nhatminh06/liquiditygraph/actions/runs/52149220989) at commit `a9ce3f8caaa3a43b3db374191c6912c46c84576e`. Qualification and exact owner authorization passed; the job staged the approved bundle, built the AMD64 image, passed Trivy with0 HIGH/0 CRITICAL, retained CycloneDX1.7 SBOM with87 components, and passed hardened inference parity for the five approved vectors. The publish step was skipped. The first dispatch was blocked before the release job because the environment allowlist did not include this branch; only `improvement/v1.0.1-mlflow-release` was added alongside the existing `feature/oke-migration` entry, then the single release build passed. No new OCI compute, MLflow access route, image publication, registry mutation or OKE promotion occurred. The post-run preservation check passed for the champion, registry history, all seven Bound PVCs,800 dataset objects,8 MLflow artifact objects and v1.0.0.
 
 ```bash
 gh workflow run ci.yml --ref improvement/v1.0.1-mlflow-release \
-  -f approved_commit="$(git rev-parse HEAD)" \
+  -f approved_commit=a9ce3f8caaa3a43b3db374191c6912c46c84576e \
   -f approved_model_name=liquiditygraph-hera-lg-hera-oke-m5 \
   -f approved_model_version=1 -f publish_image=false
 ```
 
-Do not enable publication, modify v1.0.0 or promote the deployed champion during build acceptance. The hosted run must pass before preparing the v1.0.1 pull request. Actual OCIR publication and Argo CD promotion remain separate owner-authorized actions.
+Do not enable publication, modify v1.0.0 or promote the deployed champion during build acceptance. The hosted acceptance is complete and the v1.0.1 pull request is prepared for review. Actual OCIR publication and Argo CD promotion remain separate owner-authorized actions.
 
 ## Draft v1.0.0 release notes
 
