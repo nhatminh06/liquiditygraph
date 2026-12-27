@@ -22,50 +22,21 @@ M5.5 demo/publication preparation uses the existing procedure below, accepted ru
 
 Final release preparation (2026-12-27): merged `main` is `a4b2a3a1fcc0f23afbe33ee6ad8da9322be68ca9`; [post-merge CI](https://github.com/nhatminh06/liquiditygraph/actions/runs/52135744105) passed qualification, with image-release jobs skipped. A private unpublished `v1.0.0` GitHub draft uses the existing notes below and that exact target; no Git tag exists yet. Current release-preparation evidence, verified access commands, exact M5.6 inventory and archive/checksums are under ignored `.build/release-v1.0.0/`. Latest Usage API rollup: $9.850452 total / $2.709149 OKE, subject to reporting lag; Console credits need owner refresh. No publishing, compute stop or deletion was performed. Historical “merge not authorized” notes below describe the earlier preparation boundary; the owner subsequently merged it.
 
-## v1.0.1 model retrieval improvement
+## v1.0.1 release and deployment acceptance
 
-**Hosted build acceptance PASS.** The v1.0.1 release authorization fix is prepared on `fix/v1.0.1-main-release-authorization` from merged `main`, retaining the OCI artifact-storage commit `f7ee881` and all intervening history. Owner-published v1.0.0 remains unchanged at `a4b2a3a1fcc0f23afbe33ee6ad8da9322be68ca9`; the draft/preparation notes below are historical.
+**PASS.** GitHub Actions run [52156785356](https://github.com/nhatminh06/liquiditygraph/actions/runs/52156785356) published the approved image from release commit `01526d2aac0e1d741fd364c1a928429e6741f7a2`. The immutable image is `ord.ocir.io/axn1bzjvniqc/liquiditygraph/inference@sha256:2a129583be84a34e5dd0315ccdd1823a8cb8d745f7c4a869b0de045789b96978`; the run passed build, Trivy, CycloneDX SBOM and five-vector checks. Its SBOM has87 components; the retained Trivy JSON has0 vulnerability rows.
 
-The OKE registry does not contain the old local-registry `liquiditygraph-logistic` entry. The owner explicitly approved source `liquiditygraph-hera-lg-hera-oke-m5` version1/run `d5f765b8c72e4ceea4b89976c41513de` for this build trial. Its model bytes match the qualified champion. `.github/release-model-v1.0.1.json` pins that exact source, artifact URI, model/metadata checksums, ordered-feature schema hash, physical DVC file identity, separate logical dataset hash and threshold0.2. The serving identity remains `liquiditygraph-logistic` version1; packaged `source_registry` records the actual OKE identity rather than relabeling its registry history.
+Argo CD manually synchronized GitOps revision `aae23d74f3ad23d2f6a40cf41017ee1991b5e471` and reports Synced/Healthy. The inference Deployment is Ready1/1, and the running Pod reports the exact approved digest. An always-pull test Pod successfully fetched the image (396,154,402 bytes) with the updated private OCIR credential, then was deleted. The existing loopback inference smoke passed readiness, model identity, schema/lineage/threshold checks, five-vector probability and label parity, request validation and metrics. The previous rollback target remains revision `3e342ed4abfe683f10c2ae5596fc17315eee06a2`, image digest `cf2f052c7fba75fbb1b41c28f51eb6ccc90cb990785f56be3e773eff41d9996e`.
 
-The owner-controlled live MLflow retrieval produced the exact bundle committed at `artifacts/release/liquiditygraph-logistic-v1.0.1/`. The model SHA-256 is `6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949`; source is registry `liquiditygraph-hera-lg-hera-oke-m5` version1/run `d5f765b8c72e4ceea4b89976c41513de`, while the serving identity remains `liquiditygraph-logistic` version1. The bundle metadata SHA-256 is `2f2e8eb32e26e5782fc287ba8195279483114aaf7144cd320baf229a1f15b7a1`.
+Post-deployment MLflow retrieval returned the approved registry source `liquiditygraph-hera-lg-hera-oke-m5` version1/run `d5f765b8c72e4ceea4b89976c41513de`, serving identity `liquiditygraph-logistic` version1, model SHA-256 `6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949`, metadata SHA-256 `2f2e8eb32e26e5782fc287ba8195279483114aaf7144cd320baf229a1f15b7a1`, physical dataset SHA-256 `2d1c0cdd47206a35cdddd19ddcc7412cae55e92f8e63410e081b17525b2f3b88`, logical dataset SHA-256 `ed2d2769659936fbaa118db52193b834ae93e491511bbb699caf197e9b4d3981` and threshold0.2.
 
-`liquiditygraph.bundle --approval` performs bounded GET-only retrieval through an existing credential-free loopback forward, disables proxies/redirects, checks registration before and after download, and verifies schema/lineage/threshold/checksums before unpickling. The GitHub-hosted release job runs the same identity/checksum/schema/lineage/threshold checks against the owner-prepared bundle before staging it for Docker. No MLflow endpoint or credential is sent to GitHub Actions, and only the three verified model files enter the image context.
+All seven protected PVCs remain Bound with their pre-promotion UIDs. The synthetic dataset inventory remains800 objects/107,374,182,613 bytes with matching name/size/MD5 inventory SHA-256 `2b81b5a5b64c366ed7a3138806559b553333c34dbdb89e90a0ae46f704a141e7`. v1.0.0, existing registry history and the MLflow bucket/PVC were preserved. Detailed non-secret evidence is in ignored `.build/m5/v101-deployment-final.json` (SHA-256 `c6565b38fecadd4269f255c579cbc56f46012cbdf9aa1be60721fe01eb8197fb`).
 
-Owner-only manual dispatch, first-attempt/exact-commit/workflow-SHA guards, the `approved-release` Environment, pinned images/dependencies, Trivy, CycloneDX SBOM, prediction checks and unused immutable OCIR tag verification remain. Release jobs now run only from `main`; manual dispatch skips the separate qualification image so the release job builds once. `publish_image` defaults to false. With explicit owner approval, this PR changes the exact qualified model approval to `authorization: release`; publication still requires both Environment commit variables to equal the merged `main` SHA and an owner manual dispatch with `publish_image=true`.
+The expired bearer was replaced by a dedicated non-admin IAM user `liquiditygraph-ocir-pull`, with only auth-token capability enabled and a single `read repos` policy for `liquiditygraph/inference`. The token value exists only in the existing `liquiditygraph/ocir-pull` Kubernetes Secret; it is not logged or archived. Revoke this token and its scoped IAM resources only as part of separately authorized M5.6 retirement, using the procedure below. No GitHub release/tag was published; the notes are prepared here for the owner’s release action.
 
-The one local trial at implementation commit `862982e089aede101240729a6786a8a07df68cb0` built `liquiditygraph-inference:v101-mlflow-trial-862982e089ae`, image ID `sha256:02a0d07f7d6b843781cb824c35f1c2d98f3255941aa6e437c33389a5030b6c2f` (539,295,237 logical bytes). Actual packaged files matched the live download; Trivy0.77.0 with a still-current cached DB returned0 HIGH/0 CRITICAL, SBOM87 components, and five-vector probability/label plus runtime schema/lineage/threshold checks passed. Build steps were capped2GiB/no swap/1CPU; the hardened smoke container1GiB/1CPU. The owner-authorized kind pause was restored:17 Ready Pods and all3 local PVC UIDs preserved, unchanged8GiB cap. An initial startup API check transiently returned Forbidden; read-only retry passed without RBAC changes. No build/scan/smoke was repeated. Local CI235 passed/7 skips,86.33% coverage; focused tests36 passed.
+### Draft GitHub v1.0.1 release notes
 
-The hosted release job uses GitHub-hosted Ubuntu, reusing the successful v1.0.0 build/scan/SBOM/parity pipeline. The prior guarded build-only dispatch was:
-
-The build-only hosted acceptance passed in [Actions run 52149220989](https://github.com/nhatminh06/liquiditygraph/actions/runs/52149220989) at commit `a9ce3f8caaa3a43b3db374191c6912c46c84576e`. Qualification and exact owner authorization passed; the job staged the approved bundle, built the AMD64 image, passed Trivy with0 HIGH/0 CRITICAL, retained CycloneDX1.7 SBOM with87 components, and passed hardened inference parity for the five approved vectors. The publish step was skipped. The first dispatch was blocked before the release job because the environment allowlist did not include this branch; only `improvement/v1.0.1-mlflow-release` was added alongside the existing `feature/oke-migration` entry, then the single release build passed. No new OCI compute, MLflow access route, image publication, registry mutation or OKE promotion occurred. The post-run preservation check passed for the champion, registry history, all seven Bound PVCs,800 dataset objects,8 MLflow artifact objects and v1.0.0.
-
-```bash
-gh workflow run ci.yml --ref improvement/v1.0.1-mlflow-release \
-  -f approved_commit=a9ce3f8caaa3a43b3db374191c6912c46c84576e \
-  -f approved_model_name=liquiditygraph-hera-lg-hera-oke-m5 \
-  -f approved_model_version=1 -f publish_image=false
-```
-
-After this PR is merged and its post-merge CI passes, the owner must set both `approved-release` Environment variables to that exact full `main` SHA:
-
-```bash
-read -r -p 'Paste the full main SHA from successful post-merge CI: ' MAIN_SHA
-[[ "$MAIN_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
-gh variable set APPROVED_RELEASE_COMMIT --env approved-release --body "$MAIN_SHA"
-gh variable set APPROVED_PUBLICATION_COMMIT --env approved-release --body "$MAIN_SHA"
-```
-
-In Environment deployment branch rules, allow only `main` for `approved-release`. Then the owner may dispatch the workflow from `main` with the exact SHA and `publish_image=true`:
-
-```bash
-gh workflow run ci.yml --ref main \\
-  -f approved_commit="$MAIN_SHA" \\
-  -f approved_model_name=liquiditygraph-hera-lg-hera-oke-m5 \\
-  -f approved_model_version=1 -f publish_image=true
-```
-
-The workflow rejects non-owner dispatches, reruns, non-main refs, SHA/workflow-SHA mismatches, and publication while the manifest is not release-authorized or `APPROVED_PUBLICATION_COMMIT` does not match. This PR does not dispatch publication, modify v1.0.0 or promote the deployed champion. Argo CD promotion remains a separate owner-authorized action after the immutable OCIR digest is verified.
+**LiquidityGraph v1.0.1** packages the owner-approved MLflow model into an immutable inference image and deploys it to the existing private OKE cluster. GitHub Actions run52156785356 passed the release build, Trivy scan, CycloneDX SBOM generation and five-vector parity checks. OKE promotion is Synced/Healthy at GitOps revision `aae23d74f3ad23d2f6a40cf41017ee1991b5e471` and runs image digest `sha256:2a129583be84a34e5dd0315ccdd1823a8cb8d745f7c4a869b0de045789b96978`. OCI-backed MLflow retrieval, model integrity, lineage, protected PVC preservation and the800-object dataset inventory were independently verified. LiquidityGraph remains an educational platform using deterministic synthetic activity; these scores do not establish production financial validity.
 
 ## Draft v1.0.0 release notes
 
@@ -149,6 +120,26 @@ kubectl --kubeconfig .build/m5/oke.kubeconfig -n lg-registry delete secret mlflo
 ```
 
 Artifact access fails after revocation until another authorized key is configured; OCI propagation may lag. Remove the dedicated policy/membership/group/user only under reviewed M5.6 scope. Retain/delete the isolated bucket separately after verified export. These manually created IAM/bucket resources supplement Terraform inventory and will not be removed by existing Terraform destroy plans. Dataset storage and unrelated identities remain excluded. No revocation or teardown was executed.
+
+### M5.6 OCIR pull credential revocation — not executed
+
+After explicit M5.6 approval and after no running OKE workload needs this pull Secret, revoke only the v1.0.1 token and its dedicated IAM resources. The token string is never needed for revocation. First identify the token by its non-secret display name, then delete it; remove the namespaced Secret, scoped policy, membership, user and empty group:
+
+```bash
+OCI_USER_ID=ocid1.user.oc1..aaaaaaaa3xflwt5qlb2uxhnh6eilwbcv5tdksp7lks5u7zosppnew4byl7oa
+OCI_GROUP_ID=ocid1.group.oc1..aaaaaaaaefht5gpqzy7zklcxwhes5ju3snl3nbfmhkn6ckt2rgvwnwvglepa
+OCI_POLICY_ID=ocid1.policy.oc1..aaaaaaaal6qznds4u2vj24wahhw6bra6jrkvd5bmsbd6m3ekahnyrkx3civa
+TOKEN_ID="$(oci iam auth-token list --user-id "$OCI_USER_ID" --all --output json | \
+  python -c "import json,sys; xs=[x for x in json.load(sys.stdin)['data'] if x.get('description')=='liquiditygraph-oke-inference-pull-v1.0.1']; assert len(xs)==1; print(xs[0]['id'])")"
+oci iam auth-token delete --user-id "$OCI_USER_ID" --auth-token-id "$TOKEN_ID" --force
+kubectl --kubeconfig .build/m5/oke.kubeconfig -n liquiditygraph delete secret ocir-pull
+oci iam policy delete --policy-id "$OCI_POLICY_ID" --force
+oci iam group remove-user --group-id "$OCI_GROUP_ID" --user-id "$OCI_USER_ID" --force
+oci iam user delete --user-id "$OCI_USER_ID" --force
+oci iam group delete --group-id "$OCI_GROUP_ID" --force
+```
+
+Verify the token list no longer contains that description, the Secret is absent, and the policy/user/group are deleted. Do not remove the separate `liquiditygraph-mlflow-artifacts` identity, policy, customer key or bucket as part of this OCIR credential procedure. No OCIR revocation or teardown was executed.
 
 ## Development and verification
 
