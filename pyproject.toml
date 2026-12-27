@@ -27,7 +27,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-inference = ["fastapi==0.168.4", "uvicorn==0.58.0", "prometheus-client==0.27.0", "numpy==2.5.5", "scikit-learn==1.10.0", "redis==8.2.1", "confluent-kafka==2.16.2"]
+inference = ["fastapi==0.168.4", "uvicorn==0.58.0", "prometheus-client==0.27.0", "numpy==2.5.5", "scikit-learn==1.10.0", "redis==8.2.1", "confluent-kafka==2.16.2", "opentelemetry-api==1.46.2", "opentelemetry-sdk==1.46.2", "opentelemetry-exporter-otlp-proto-http==1.46.2", "opentelemetry-instrumentation-fastapi==0.67b2", "opentelemetry-instrumentation-logging==0.67b2"]
 dev = [
     "httpx>=0.29.0",
     "jsonschema==4.26.0",
@@ -37,7 +37,14 @@ dev = [
     "ruff>=0.14,<1",
 ]
 qualification = [
+    "evidently==0.7.23",
+    "pandas==2.3.3",
     "pyarrow==27.0.0",
+]
+default = [
+    { include-group = "inference" },
+    { include-group = "dev" },
+    { include-group = "qualification" },
 ]
 
 [tool.pytest.ini_options]
@@ -49,5 +56,6 @@ addopts = "--cov=liquiditygraph --cov-report=term-missing --cov-fail-under=81"
 line-length = 88
 
 [tool.uv]
+default-groups = ["default"]
 # Trail of Bits compatibility hook supplies the API; original vulnerable binary must stay absent.
 exclude-dependencies = ["orjson"]

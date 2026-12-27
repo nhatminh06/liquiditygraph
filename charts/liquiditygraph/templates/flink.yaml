@@ -23,6 +23,7 @@ spec:
     - {name: rpc, port: 6123}
     - {name: blob, port: 6124}
     - {name: rest, port: 8081}
+    - {name: metrics, port: 9249}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -34,6 +35,16 @@ spec:
   storageClassName: {{ if .Values.flink.localCheckpoint }}{{ .Values.storageClass | quote }}{{ else }}{{ .Values.flinkStorageClass | quote }}{{ end }}
   resources:
     requests: {storage: 5Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-flink-metrics
+  labels: {{- include "lg.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector: {{- include "lg.selector" (dict "Release" .Release "component" "flink-tm") | nindent 4 }}
+  ports: [{name: metrics, port: 9249}]
 ---
 {{- range $role := list "jm" "tm" }}
 apiVersion: apps/v1
@@ -88,6 +99,8 @@ spec:
                 parallelism.default: 1
                 state.checkpoints.dir: file:///state/checkpoints
                 execution.checkpointing.interval: 2s
+                metrics.reporter.prom.factory.class: org.apache.flink.metrics.prometheus.PrometheusReporterFactory
+                metrics.reporter.prom.port: 9249
             - {name: JAVA_TOOL_OPTIONS, value: "-XX:ActiveProcessorCount=2 --add-opens=java.base/java.util=ALL-UNNAMED"}
           ports:
             - {containerPort: 8081, name: rest}
@@ -104,7 +117,7 @@ spec:
           resources:
             requests: {cpu: 250m, memory: {{ if eq $role "jm" }}768Mi{{ else }}1536Mi{{ end }}}
             limits:
-              cpu: "1"
+              cpu: {{ if eq $role "jm" }}500m{{ else }}750m{{ end }}
               memory: {{ if eq $role "jm" }}1Gi{{ else }}2Gi{{ end }}
               ephemeral-storage: 512Mi
           volumeMounts:
@@ -164,7 +177,7 @@ spec:
           resources:
             requests: {cpu: 100m, memory: 256Mi}
             limits:
-              cpu: 500m
+              cpu: 250m
               memory: 512Mi
               ephemeral-storage: 256Mi
           volumeMounts:

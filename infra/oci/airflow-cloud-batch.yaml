@@ -1,0 +1,134 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: airflow-cloud-batch
+  namespace: lg-batch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: airflow-cloud-batch
+  namespace: lg-batch
+rules:
+- apiGroups:
+  - batch
+  resources:
+  - jobs
+  verbs:
+  - get
+  - create
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  resourceNames:
+  - trino-delta
+  verbs:
+  - get
+- apiGroups:
+  - apps
+  resources:
+  - deployments/scale
+  resourceNames:
+  - trino-delta
+  verbs:
+  - get
+  - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: airflow-cloud-batch
+  namespace: lg-batch
+subjects:
+- kind: ServiceAccount
+  name: airflow-cloud-batch
+  namespace: lg-batch
+roleRef:
+  kind: Role
+  name: airflow-cloud-batch
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: airflow-cloud-batch
+  namespace: lg-batch
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: true
+      securityContext:
+        runAsUser: 50000
+        runAsGroup: 50000
+        fsGroup: 50000
+      containers:
+      - name: airflow
+        image: docker.io/library/liquiditygraph-airflow@sha256:29352de5c07c02c7bb9c490c6f738cb62d5f05fdf4fd7486754e3a3fd5c91fd9
+        imagePullPolicy: Never
+        command:
+        - python
+        - /runner/oci_airflow.py
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 200m
+            memory: 2Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        env:
+        - name: AIRFLOW_HOME
+          value: /tmp/lg-airflow
+        - name: LG_AIRFLOW_DAG
+          value: liquiditygraph_cloud_batch
+        - name: LG_AIRFLOW_DAGS_FOLDER
+          value: /runner/dags
+        - name: LG_AIRFLOW_RUNS
+          value: '1'
+        - name: LG_AIRFLOW_STAGES
+          value: spark_delta,trino_verify
+        volumeMounts:
+        - name: runner
+          mountPath: /runner
+          readOnly: true
+        - name: work
+          mountPath: /app/.build
+        - name: tmp
+          mountPath: /tmp
+        - name: data
+          mountPath: /data
+          readOnly: true
+      volumes:
+      - name: runner
+        configMap:
+          name: airflow-cloud-batch
+          items:
+          - key: oci_airflow.py
+            path: oci_airflow.py
+          - key: airflow_batch_task.py
+            path: airflow_batch_task.py
+          - key: cloud_batch.py
+            path: dags/cloud_batch.py
+          - key: spark-job.json
+            path: spark-job.json
+          - key: reference.json
+            path: reference.json
+      - name: work
+        emptyDir:
+          sizeLimit: 256Mi
+      - name: tmp
+        emptyDir:
+          sizeLimit: 512Mi
+      - name: data
+        hostPath:
+          path: /srv/liquiditygraph/data/batch-final-five/output
+          type: Directory
+      serviceAccountName: airflow-cloud-batch

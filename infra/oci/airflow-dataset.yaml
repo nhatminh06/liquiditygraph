@@ -1,0 +1,56 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: airflow-dataset-acceptance
+  namespace: lg-batch
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 50000
+        runAsGroup: 50000
+        fsGroup: 50000
+      containers:
+      - name: airflow
+        image: docker.io/library/liquiditygraph-airflow@sha256:29352de5c07c02c7bb9c490c6f738cb62d5f05fdf4fd7486754e3a3fd5c91fd9
+        imagePullPolicy: Never
+        command:
+        - python
+        - /acceptance/oci_airflow.py
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: '1'
+            memory: 3Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        env:
+        - name: AIRFLOW_HOME
+          value: /tmp/lg-airflow
+        volumeMounts:
+        - name: runner
+          mountPath: /acceptance
+          readOnly: true
+        - name: work
+          mountPath: /app/.build
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: runner
+        configMap:
+          name: airflow-acceptance
+      - name: work
+        emptyDir:
+          sizeLimit: 256Mi
+      - name: tmp
+        emptyDir:
+          sizeLimit: 512Mi

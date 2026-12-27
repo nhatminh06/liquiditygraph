@@ -16,6 +16,9 @@ import numpy as np
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
+from opentelemetry import trace
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry.instrumentation.logging import LoggingInstrumentor
 from prometheus_client import (
     CollectorRegistry,
     Counter,
@@ -27,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 from starlette.concurrency import run_in_threadpool
 from threadpoolctl import threadpool_limits
 
+from . import telemetry
 from .ml import SCHEMA, load_artifact, probabilities
 
 LOG = logging.getLogger("liquiditygraph.api")
@@ -149,6 +153,7 @@ def create_app(
     max_body=262144,
     max_concurrency=4,
     feature_store=None,
+    telemetry_provider=None,
 ):
     if min(max_batch, max_body, max_concurrency) < 1:
         raise ValueError("positive limits required")
@@ -168,9 +173,19 @@ def create_app(
     inflight = Gauge("lg_inflight", "In-flight requests", registry=metrics)
     ready = Gauge("lg_model_ready", "Verified model ready", registry=metrics)
     slots = asyncio.Semaphore(max_concurrency)
+    provider = (
+        telemetry.configure(provider=telemetry_provider)
+        if telemetry_provider
+        else telemetry.configure()
+    )
 
     @asynccontextmanager
     async def lifespan(app):
+        LoggingInstrumentor().instrument(
+            tracer_provider=provider,
+            inject_trace_context=True,
+            enable_log_auto_instrumentation=False,
+        )
         with threadpool_limits(limits=1):
             try:
                 if (
@@ -236,9 +251,16 @@ def create_app(
             ready.set(0)
             if feature_store is not None:
                 feature_store.close()
+            LoggingInstrumentor().uninstrument()
+            telemetry.shutdown_provider(provider)
 
     app = FastAPI(
         title="LiquidityGraph synthetic risk inference", version="1", lifespan=lifespan
+    )
+    FastAPIInstrumentor.instrument_app(
+        app,
+        tracer_provider=provider,
+        excluded_urls="/healthz,/readyz,/metrics",
     )
     app.state.serving = state
 
@@ -270,6 +292,10 @@ def create_app(
             }
             else "other"
         )
+        trace_id = request.headers.get("traceparent", "").split("-")
+        trace_id = trace_id[1] if len(trace_id) == 4 and len(trace_id[1]) == 32 else ""
+        trace_id = trace_id if trace_id.strip("0") else uuid.uuid4().hex
+        trace_id = trace_id.lower()
         acquired = False
         inflight.inc()
         try:
@@ -302,10 +328,19 @@ def create_app(
         requests.labels(endpoint, str(response.status_code)).inc()
         durations.observe(elapsed)
         response.headers["X-Request-ID"] = request.state.request_id
+        response.headers["X-Trace-ID"] = trace_id
+        active_context = trace.get_current_span().get_span_context()
         LOG.info(
             json.dumps(
                 {
                     "request_id": request.state.request_id,
+                    "trace_id": format(active_context.trace_id, "032x")
+                    if active_context.is_valid
+                    else None,
+                    "span_id": format(active_context.span_id, "016x")
+                    if active_context.is_valid
+                    else None,
+                    "traceparent": request.headers.get("traceparent", ""),
                     "endpoint": endpoint,
                     "status": response.status_code,
                     "duration_seconds": elapsed,
@@ -355,22 +390,36 @@ def create_app(
 
     def infer(rows, request_id):
         start = time.perf_counter()
-        p = probabilities(
-            state["payload"]["models"][state["name"]],
-            np.array([preprocess(r) for r in rows]),
-        )
-        if not np.isfinite(p).all() or np.any((p < 0) | (p > 1)):
-            raise ValueError("invalid model output")
-        inference.observe(time.perf_counter() - start)
-        predictions.inc(len(rows))
-        return postprocess(
-            p,
-            state["threshold"],
-            model_name,
-            version,
-            state["metadata"]["configuration"]["horizon_seconds"],
-            request_id,
-        )
+        tracer = provider.get_tracer("liquiditygraph.inference")
+        with tracer.start_as_current_span("inference.predict") as span:
+            span.set_attribute("liquiditygraph.request_id", request_id)
+            span.set_attribute("model.version", str(version))
+            span.set_attribute("inference.batch_size", len(rows))
+            try:
+                p = probabilities(
+                    state["payload"]["models"][state["name"]],
+                    np.array([preprocess(r) for r in rows]),
+                )
+                if not np.isfinite(p).all() or np.any((p < 0) | (p > 1)):
+                    raise ValueError("invalid model output")
+                elapsed = time.perf_counter() - start
+                span.set_attribute("inference.duration_seconds", elapsed)
+                inference.observe(elapsed)
+                predictions.inc(len(rows))
+                return postprocess(
+                    p,
+                    state["threshold"],
+                    model_name,
+                    version,
+                    state["metadata"]["configuration"]["horizon_seconds"],
+                    request_id,
+                )
+            except Exception as exc:
+                span.record_exception(exc)
+                span.set_status(
+                    trace.Status(trace.StatusCode.ERROR, type(exc).__name__)
+                )
+                raise
 
     @app.post("/v1/predict", response_model=Prediction)
     async def predict(body: PredictionRequest, request: Request):

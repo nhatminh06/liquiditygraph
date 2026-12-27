@@ -1,0 +1,4 @@
+FROM ghcr.io/nhatminh06/liquiditygraph-inference@sha256:07a10e57bf7b097e764dd7231989f5e0de5a51137e5c7c72c101292f242c5323
+COPY extra /app/venv/lib/python3.14/site-packages
+COPY oci_delta.py /app/oci_delta.py
+ENTRYPOINT ["/app/venv/bin/python", "/app/oci_delta.py"]

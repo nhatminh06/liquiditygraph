@@ -1,0 +1,76 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: spark-delta-airflow
+  namespace: lg-batch
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: spark
+        image: docker.io/library/liquiditygraph-spark@sha256:4e67bf68e61c3e3c68db037a2b2f858ca0e95171400135acd901ebb399656793
+        imagePullPolicy: Never
+        args:
+        - --master
+        - local[1]
+        - --driver-memory
+        - 1g
+        - --conf
+        - spark.ui.enabled=false
+        - --conf
+        - spark.driver.host=127.0.0.1
+        - --conf
+        - spark.driver.bindAddress=127.0.0.1
+        - --conf
+        - spark.driver.extraJavaOptions=-XX:ActiveProcessorCount=1
+        - --conf
+        - spark.sql.shuffle.partitions=1
+        - --conf
+        - spark.sql.extensions=io.delta.sql.DeltaSparkSessionExtension
+        - --conf
+        - spark.sql.catalog.spark_catalog=org.apache.spark.sql.delta.catalog.DeltaCatalog
+        - /runner/spark_batch.py
+        - delta-airflow
+        resources:
+          requests:
+            cpu: 100m
+            memory: 1Gi
+          limits:
+            cpu: 300m
+            memory: 3Gi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: runner
+          mountPath: /runner
+          readOnly: true
+        - name: input
+          mountPath: /input
+          readOnly: true
+        - name: output
+          mountPath: /data
+      volumes:
+      - name: runner
+        configMap:
+          name: spark-batch-runner
+      - name: input
+        hostPath:
+          path: /srv/liquiditygraph/data/batch-final-five/input
+          type: Directory
+      - name: output
+        hostPath:
+          path: /srv/liquiditygraph/data/batch-final-five/output
+          type: Directory

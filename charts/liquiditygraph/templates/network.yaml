@@ -59,3 +59,73 @@ spec:
         - {protocol: UDP, port: 53}
         - {protocol: TCP, port: 53}
 {{- end }}
+{{- if and .Values.components.inference .Values.app.otelTracesEndpoint }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-tempo-otlp-egress
+  labels: {{- include "lg.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "lg.selector" (dict "Release" .Release "component" "inference") | nindent 6 }}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace }}
+          podSelector:
+            matchLabels: {app: oci-tempo}
+      ports:
+        - {protocol: TCP, port: 4318}
+{{- end }}
+{{- if .Values.components.kafka }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-kafka-exporter-scrape
+  labels: {{- include "lg.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: kafka
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace }}
+          podSelector:
+            matchLabels: {app: oci-kafka-exporter}
+      ports:
+        - {protocol: TCP, port: 9092}
+{{- end }}
+{{- if or .Values.components.inference .Values.components.materializer .Values.components.flink }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-monitoring-scrape
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/name: liquiditygraph
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: oci-prometheus}
+      ports:
+        - {protocol: TCP, port: 8000}
+        - {protocol: TCP, port: 8082}
+        - {protocol: TCP, port: 9249}
+    - from:
+        - podSelector:
+            matchLabels: {app: oci-inference-nginx}
+      ports:
+        - {protocol: TCP, port: 8000}
+{{- end }}

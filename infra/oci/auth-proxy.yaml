@@ -1,0 +1,75 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: oci-inference-nginx, namespace: liquiditygraph}
+data:
+  nginx.conf: |
+    pid /tmp/nginx.pid;
+    events { worker_connections 256; }
+    http {
+      client_body_temp_path /tmp/client_body;
+      proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fastcgi;
+      uwsgi_temp_path /tmp/uwsgi;
+      scgi_temp_path /tmp/scgi;
+      access_log /dev/stdout;
+      error_log /dev/stderr warn;
+      server {
+        listen 8080;
+        location = /healthz { return 200 'ok'; }
+        location = /readyz { return 200 'ok'; }
+        location / {
+          auth_basic "LiquidityGraph";
+          auth_basic_user_file /run/auth/htpasswd;
+          proxy_set_header Host $host;
+          proxy_set_header X-Request-ID $request_id;
+          proxy_set_header traceparent $http_traceparent;
+          proxy_pass http://liquiditygraph-inference:8000;
+        }
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: oci-inference-nginx, namespace: liquiditygraph}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: oci-inference-nginx}
+  template:
+    metadata:
+      labels: {app: oci-inference-nginx}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: nginx
+          image: docker.io/library/nginx@sha256:fce2b71d84902b403d4049ba71a7d04131a6f22e9d3229bca6bbd9e9bb367b3e
+          command: [nginx, -g, "daemon off;", -c, /etc/nginx/nginx.conf]
+          ports: [{containerPort: 8080}]
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {cpu: 25m, memory: 32Mi}
+            limits: {cpu: 100m, memory: 128Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/nginx/nginx.conf, subPath: nginx.conf, readOnly: true}
+            - {name: auth, mountPath: /run/auth, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap: {name: oci-inference-nginx}
+        - name: auth
+          secret: {secretName: oci-nginx-auth}
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: oci-inference-auth, namespace: liquiditygraph}
+spec:
+  type: ClusterIP
+  selector: {app: oci-inference-nginx}
+  ports: [{port: 8080, targetPort: 8080}]

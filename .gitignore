@@ -21,3 +21,25 @@ htmlcov/
 *.tfvars
 *.tfvars.json
 *.tfplan
+
+# Local authentication, licenses and operator state
+/kubeconfig*
+**/kubeconfig*
+/credentials*
+**/credentials.json
+**/oci_api_key*
+**/id_rsa
+**/id_ed25519
+*.pfx
+*.license
+*.lic
+*.tfstate.backup
+*.tfplan.*
+/.oci/
+/.aws/
+/.ssh/
+/.kube/
+/licenses/
+**/*aistor*license*
+*.kubeconfig
+*.ppk

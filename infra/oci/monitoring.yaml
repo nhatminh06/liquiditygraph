@@ -1,0 +1,289 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: oci-prometheus-config
+  namespace: liquiditygraph
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+    scrape_configs:
+      - job_name: inference
+        static_configs:
+          - targets: [liquiditygraph-inference:8000]
+      - job_name: materializer
+        static_configs:
+          - targets: [liquiditygraph-materializer:8082]
+      - job_name: flink-jobmanager
+        static_configs:
+          - targets: [liquiditygraph-flink:9249]
+      - job_name: flink-taskmanager
+        static_configs:
+          - targets: [liquiditygraph-flink-metrics:9249]
+      - job_name: kafka-exporter
+        static_configs:
+          - targets: [oci-kafka-exporter:9308]
+      - job_name: kubernetes-cadvisor
+        scheme: https
+        kubernetes_sd_configs:
+          - role: node
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_node_name]
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/$1/proxy/metrics/cadvisor
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: oci-prometheus, namespace: liquiditygraph}
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: oci-prometheus-node-metrics}
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [nodes/proxy]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: oci-prometheus-node-metrics}
+subjects:
+  - kind: ServiceAccount
+    name: oci-prometheus
+    namespace: liquiditygraph
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: oci-prometheus-node-metrics
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: oci-kafka-exporter, namespace: liquiditygraph}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: oci-kafka-exporter}
+  template:
+    metadata:
+      labels: {app: oci-kafka-exporter}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: kafka-exporter
+          image: docker.io/danielqsj/kafka-exporter@sha256:c3e9a1ee6bdaea3f912e59d6faf2acde71264fa6182823bdd4626dd67fbc3451
+          args: [--kafka.server=liquiditygraph-kafka:9092]
+          ports: [{name: metrics, containerPort: 9308}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 100m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: oci-kafka-exporter, namespace: liquiditygraph}
+spec:
+  type: ClusterIP
+  selector: {app: oci-kafka-exporter}
+  ports: [{name: metrics, port: 9308, targetPort: metrics}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: oci-kafka-exporter-egress, namespace: liquiditygraph}
+spec:
+  podSelector:
+    matchLabels: {app: oci-kafka-exporter}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: liquiditygraph}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: liquiditygraph
+              app.kubernetes.io/name: liquiditygraph
+              app.kubernetes.io/component: kafka
+      ports: [{protocol: TCP, port: 9092}]
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oci-prometheus
+  namespace: liquiditygraph
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: oci-prometheus}
+  template:
+    metadata:
+      labels: {app: oci-prometheus}
+    spec:
+      serviceAccountName: oci-prometheus
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: prometheus
+          image: docker.io/prom/prometheus@sha256:48b64edc324c1b4120066d9ebb27d9378568418efc2da198dfd121654756078c
+          args: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=24h, --storage.tsdb.retention.size=512MB]
+          ports: [{containerPort: 9090}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 250m, memory: 512Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus, readOnly: true}
+            - {name: data, mountPath: /prometheus}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap: {name: oci-prometheus-config}
+        - name: data
+          emptyDir: {sizeLimit: 512Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: oci-prometheus, namespace: liquiditygraph}
+spec:
+  type: ClusterIP
+  selector: {app: oci-prometheus}
+  ports: [{port: 9090, targetPort: 9090}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: oci-grafana-config, namespace: liquiditygraph}
+data:
+  datasource.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://oci-prometheus:9090
+        isDefault: true
+      - name: Loki
+        uid: loki
+        type: loki
+        access: proxy
+        url: http://oci-loki:3100
+        jsonData:
+          derivedFields:
+            - name: TraceID
+              matcherRegex: '"trace_id"\s*:\s*"([a-f0-9]{32})"'
+              datasourceUid: tempo
+              url: '${__value.raw}'
+      - name: Tempo
+        uid: tempo
+        type: tempo
+        access: proxy
+        url: http://oci-tempo:3200
+        jsonData:
+          tracesToLogsV2:
+            datasourceUid: loki
+            spanStartTimeShift: '-5m'
+            spanEndTimeShift: '5m'
+            filterByTraceID: true
+            filterBySpanID: false
+            customQuery: true
+            query: '{namespace="liquiditygraph"} | json | trace_id = "${__trace.traceId}"'
+  provider.yaml: |
+    apiVersion: 1
+    providers:
+      - name: LiquidityGraph
+        type: file
+        updateIntervalSeconds: 30
+        options:
+          path: /var/lib/grafana/dashboards
+  dashboard.json: |
+    {"uid":"liquiditygraph","title":"LiquidityGraph streaming","schemaVersion":39,"panels":[{"id":1,"type":"timeseries","title":"Request rate","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"sum(rate(lg_requests_total[5m]))"}],"gridPos":{"x":0,"y":0,"w":12,"h":8}},{"id":2,"type":"timeseries","title":"P50 latency","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"histogram_quantile(0.50, sum by (le) (rate(lg_request_seconds_bucket[5m])))"}],"gridPos":{"x":12,"y":0,"w":12,"h":8}},{"id":3,"type":"timeseries","title":"P95 latency","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"histogram_quantile(0.95, sum by (le) (rate(lg_request_seconds_bucket[5m])))"}],"gridPos":{"x":0,"y":8,"w":12,"h":8}},{"id":4,"type":"timeseries","title":"Prediction rate","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"sum(rate(lg_predictions_total[5m]))"}],"gridPos":{"x":12,"y":8,"w":12,"h":8}},{"id":5,"type":"timeseries","title":"HTTP errors","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"sum by (status) (rate(lg_requests_total{status=~\"4..|5..\"}[5m]))"}],"gridPos":{"x":0,"y":16,"w":12,"h":8}},{"id":6,"type":"timeseries","title":"Container CPU","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"liquiditygraph\",container!=\"\"}[5m]))"}],"gridPos":{"x":12,"y":16,"w":12,"h":8}},{"id":7,"type":"timeseries","title":"Container memory","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"sum by (pod) (container_memory_working_set_bytes{namespace=\"liquiditygraph\",container!=\"\"})"}],"gridPos":{"x":0,"y":24,"w":12,"h":8}},{"id":8,"type":"timeseries","title":"Kafka consumer lag","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"max(kafka_consumergroup_lag{consumergroup=\"liquiditygraph-materializer\"})"}],"gridPos":{"x":12,"y":24,"w":12,"h":8}},{"id":9,"type":"timeseries","title":"Flink metrics target health","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"min(up{job=~\"flink-.*\"})"}],"gridPos":{"x":0,"y":32,"w":12,"h":8}},{"id":10,"type":"timeseries","title":"Materializer Redis availability","datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"min(lg_materializer_redis_available)"}],"gridPos":{"x":12,"y":32,"w":12,"h":8}}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: oci-grafana, namespace: liquiditygraph}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: oci-grafana}
+  template:
+    metadata:
+      labels: {app: oci-grafana}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 472
+        runAsGroup: 472
+        fsGroup: 472
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: grafana
+          image: docker.io/grafana/grafana@sha256:7cc76953fd56a686f504fe3457bad766db2d2178285a087cb6c24c2b96502a0f
+          env:
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "false"}
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: oci-grafana-admin, key: admin-password}
+          ports: [{containerPort: 3000}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 200m, memory: 1Gi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/grafana}
+            - {name: tmp, mountPath: /tmp}
+            - {name: dashboards, mountPath: /var/lib/grafana/dashboards, readOnly: true}
+            - {name: datasource, mountPath: /etc/grafana/provisioning/datasources, readOnly: true}
+            - {name: provider, mountPath: /etc/grafana/provisioning/dashboards, readOnly: true}
+      volumes:
+        - name: data
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 32Mi}
+        - name: dashboards
+          configMap: {name: oci-grafana-config, items: [{key: dashboard.json, path: dashboard.json}]}
+        - name: datasource
+          configMap: {name: oci-grafana-config, items: [{key: datasource.yaml, path: datasource.yaml}]}
+        - name: provider
+          configMap: {name: oci-grafana-config, items: [{key: provider.yaml, path: provider.yaml}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: oci-grafana, namespace: liquiditygraph}
+spec:
+  type: ClusterIP
+  selector: {app: oci-grafana}
+  ports: [{port: 3000, targetPort: 3000}]

@@ -1,43 +1,107 @@
 # LiquidityGraph
 
-LiquidityGraph is an educational financial risk intelligence and MLOps platform. It connects deterministic synthetic transaction generation and settlement, point-in-time features, model experiments, streaming materialization, online inference and manually promoted GitOps deployment. Public observations, synthetic transactions and simulated exposures remain distinct. The project makes no production financial validity claim and does not treat simulations or unverified labels as authentic interbank data or ground truth.
+LiquidityGraph is an educational financial risk and MLOps platform. Deterministic synthetic transactions, public observations and simulated exposures carry distinct provenance. Synthetic model scores demonstrate software behavior and make no production financial validity claim.
 
-- [Roadmap and course requirements](docs/ROADMAP.md)
-- [Architecture, qualification evidence and limits](docs/ARCHITECTURE.md)
+- [Course matrix and unresolved requirements](docs/ROADMAP.md)
+- [Current OCI architecture and historical qualification evidence](docs/ARCHITECTURE.md)
 
-## ML pipeline and model lifecycle
+## Verified scope
 
-The Python package provides dataset generation, validation, feature and label construction, training/evaluation, DVC dataset identity, MLflow experiment tracking and explicit model promotion/retrieval. Four bounded notebooks exercise EDA, preprocessing, modeling and deployment preparation. The deployed API loads a checksum-verified, approved model bundle; direct-feature inference and online institution inference use the same model identity. Synthetic metrics demonstrate software behavior only.
+| Path | Actual acceptance | Boundary |
+|---|---|---|
+| Streaming | Kafka → Flink windows → Kafka features → Redis → FastAPI; independent feature/prediction parity, fresh anomaly decisions and restart recovery | Protected persistent services; no exactly-once claim |
+| Batch | Actual Airflow scheduler DAG → Spark4.1.4 / Delta4.3.0 → Trino484; independent counts, schema and integer-cent totals | Two staged partitions only; no full-dataset processing claim |
+| Training | Hera7.2.0 / Argo4.1.8 DAG: preprocessing → training → evaluation → private MLflow registration | Standalone Hera PASS; Kubeflow compliance unresolved |
+| Serving | Private KServe prediction parity, automatic scale-to-zero and8.26-second cold start; qualified model bundle | Custom application serving contract; no automatic model promotion |
+| Observability and authentication | Prometheus targets/queries, Grafana data, searchable Loki logs, Tempo traces and trace/log correlation; NGINX401/authorized200; HPA and Evidently qualification | Kafka Exporter, Flink reporter metrics and advanced cross-service traces deferred |
+| Eventing | Private Knative channel delivered anomaly decisions with identity/payload parity | Best-effort delivery, not durable/exactly-once |
 
-## Local Kubernetes deployment
+Keep these three data quantities separate:
 
-The existing Helm release runs in the private `liquiditygraph` namespace on the dedicated single-node `kind-liquiditygraph` development cluster. The streaming path is:
+| Dataset | Physical size / records | What was verified |
+|---|---|---|
+| Stored synthetic transactions | **107,374,182,613 bytes**,800 OCI objects,436,677,643 records |100GiB generation, object inventory/checksums and independent sample readback |
+| Processed batch subset | **268,435,719 bytes**,**1,091,693 unique records** | Spark/Delta and Trino counts/totals/schema matched independent JSONL references |
+| DVC training dataset | **7,200 rows**;1,200 validation rows | Exact DVC SHA-256, deterministic training, stored metrics/model artifact and lineage |
 
-```text
-synthetic producer -> Kafka -> Flink -> Kafka feature topic -> Redis materializer -> FastAPI inference
-```
-
-The bounded M4.4.8-R4 run published 1,000 deterministic transactions and a watermark. Flink emitted five feature events; Redis materialized five snapshots, each matching the independent feature oracle. Institution inference returned HTTP 200 with probability `1.0`. Materializer and inference restarts preserved feature identity and values. Spark, Trino, MinIO, Airflow and MLflow workloads remain disabled in this deployment.
-
-Published streaming and inference images are pinned by OCI index digest:
-
-| Component | Immutable image reference |
-| --- | --- |
-| Kafka | `ghcr.io/nhatminh06/liquiditygraph-kafka@sha256:aca2f35d81fce1c73284b398e25e277743a20d01f43448330ecae3ed7c99fceb` |
-| Flink | `ghcr.io/nhatminh06/liquiditygraph-flink@sha256:5832d56d3fadb97f0be034ab5bf61a8147cdb6bff66a9c8aa4432101776ced68` |
-| Redis | `ghcr.io/nhatminh06/liquiditygraph-redis@sha256:301f882cecf327067e27bcb0057198772b91c9cdcb6d37d6971deebee5bea097` |
-| Inference | `ghcr.io/nhatminh06/liquiditygraph-inference@sha256:cbeb3ee8e1afc5ac4dee9515403f2f9216284240bc158b7eeae16b5a3549bb1e` |
-
-The recorded Trivy 0.77.0 scans for these four exact image identities reported zero HIGH and zero CRITICAL findings; CycloneDX SBOMs and platform identities are documented in the architecture record. Any rebuilt image requires a new scan and qualification.
-
-## Argo CD and M4.6 evidence
-
-Argo CD manually reconciles the Helm chart from a pinned Git revision. Automated pruning and self-healing are disabled. Two complete M4.6 acceptance runs exercised meaningful GitOps A→B→A configuration changes: institution inference returned HTTP 200→503→200, with the original feature identity and probability restored. Each run also verified Redis AOF recovery, Kafka restart and consumer-offset continuity, drift detection/restoration, controller recovery and persistent-claim identity preservation. Kafka retained 2,002 input records and five feature records; committed processor offsets were 2,002/5 with zero observed lag. The bounded checks do not prove exactly-once processing.
-
-Argo CD v3.6.7 is covered by an explicitly authorized **development-only security exception**: its exact image scan reported **34 HIGH and 1 CRITICAL** (CVE-2026-37236). No findings were suppressed, and this image is not production-qualified. Multi-node disaster recovery, production authentication, cloud deployment and production financial validity remain unqualified.
+The independent MLflow artifact readback for workflow `lg-hera-20261226-r3` verified86,913 model bytes with SHA-256 `6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949`. Registry model `liquiditygraph-hera-lg-hera-20261226-r3` version1 belongs to run `fdcf808621f044948fea2bc5423c7572`. Synthetic validation F1 was0.8732782369146006. Registration creates a candidate and does not replace the deployed model.
 
 ## Development and verification
 
-Use Python 3.14 and uv. Run `make setup`, then `make check` for tests, Ruff lint/format and the coverage gate. Run `make notebooks` to execute the four notebooks in fresh kernels. `make helm-schema` and `make argocd-schema` validate deployment manifests. Hosted CI tests and scans a local candidate image; it does not publish images or deploy infrastructure.
+Use the locked Python3.14 environment: `uv sync --locked --all-groups`, then `make check`. Coverage must remain at least81%. `make helm-schema` and `make argocd-schema` validate offline deployment contracts. `make notebooks` is a separate fresh-kernel demonstration; it is not required for routine publication edits. Application images and third-party runtimes require their existing security/qualification gates before promotion.
 
-Synthetic records use integer USD cents and deterministic seeds. Generated datasets, model artifacts, credentials and local DVC remotes are not committed. Terraform is validated offline; no GCP resources or billing have been activated. See the roadmap and architecture for milestone-specific acceptance evidence and remaining qualification gaps.
+Local host limits remain8GiB aggregate containers,40GiB project storage and30GiB free disk target. Existing kind workloads are protected. Never deploy the full cloud stack locally. GCP Terraform remains under `infra` and must not be removed or applied as part of OCI publication.
+
+## OCI access and sequential profiles
+
+The existing VM is `ubuntu@147.224.206.23` in `us-chicago-1`, using the approved `~/.ssh/id_ed25519` key and verified SSH host key. Preserve strict host verification. All Kubernetes operations use remote `sudo k3s kubectl`; never rely on the local kubectl context. Existing releases are `liquiditygraph` revision1 and `lg-observability` revision10. Full application Helm reconciliation is deferred after failed upgrades; do not retry upgrades or replace StatefulSets during demonstrations.
+
+The attached data volume is mounted at `/srv/liquiditygraph/data`; the private bucket is `liquiditygraph-artifacts-dev`. OCI limits are6vCPU/24GiB aggregate workload limits and30GiB minimum free disk. The profile switcher checks hostname, K3s version, disk and live Pod limits, reserves activation capacity and counts draining Pods. It does not continuously control aggregate resources: use one operator and no concurrent load/HPA experiments.
+
+```bash
+ssh -F /dev/null -i ~/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes \
+  ubuntu@147.224.206.23 python3 - batch < scripts/oci_workload_profile.py
+```
+
+| Selection | Independent components | Persistent base |
+|---|---|---|
+| `streaming` | Trino, serving and training controllers suspended | Kafka/Flink/Redis/inference/materializer, observability, MLflow and Eventing retained |
+| `batch` | Trino restored; finite Airflow/Spark stages execute sequentially | Same base and all data retained |
+| `serving` | KServe, cert-manager, Knative Serving and Kourier resumed; Trino suspended | Same base; model bundle unchanged |
+| `training` | Approved namespace-only Argo controller resumed; one task at a time | Same base; DVC/model artifacts preserved |
+
+Leaving training is refused while a workflow is Pending or Running. Normal upstream termination grace is respected; headroom waits are bounded at630 seconds. Current final selection is batch. No profile deletes a PVC or dataset object.
+
+## Reproduce deployments without replacing accepted releases
+
+Source definitions and exact immutable image references are under `infra/oci`. Existing runtime evidence and operator inputs under ignored `.build` must be securely retained or transferred to another authorized operator; a fresh clone alone does not reproduce saved plans, model bundles, patched runtime staging contexts or approvals. Review image exception expiry before any new execution. Do not rerun Terraform apply to demonstrate the platform.
+
+1. **Streaming:** use the recorded qualified images and simulation configuration from `.build/oci-m3/values.yaml` and later fresh-anomaly evidence. Coordinate producer, running Flink state and Redis clients under one simulation identity. `scripts/oci_anomaly.py` and `oci_anomaly_eventing.py` contain bounded acceptance adapters. Do not repeat one-shot Jobs or modify Flink merely to demonstrate existing results.
+2. **Observability:** `infra/oci/build_observability_chart.py` renders the separate observability chart from monitoring, logging/tracing and auth definitions. Secret names are references; credentials remain external. Existing release10 is accepted. No application chart upgrade is needed to query it.
+3. **Batch:** `scripts/oci_batch_configmaps.py --reference .build/final-five/batch-input/two-partition-reference.json` prepares script/reference ConfigMaps. The two input partitions must already be staged and checksum-verified under `/srv/liquiditygraph/data/batch-final-five/input`. `infra/oci/airflow-cloud-batch.yaml`, `spark-batch.yaml`, `trino-delta.yaml` and `batch-network.yaml` reproduce the accepted independent profile. Fresh executions need new Job and Delta output identities; the accepted finite workflow refuses to overwrite an existing table. Preserve the accepted image aliases in OCI containerd. Earlier Airflow dataset and independent Delta manifests remain useful provenance and regression fixtures.
+4. **Serving:** `scripts/oci_kserve_profile.py` renders approved saved upstream manifests. Install matching CRDs before core resources; controller-owned webhook rules can conflict on reapply, so do not force ownership. `infra/oci/kserve.yaml` and `kserve-network.yaml` define the accepted private custom-container service. Accepted images/model contents remain frozen.
+5. **Training:** matching Argo4.1.8 CRDs come from the official namespace release manifest; `infra/oci/hera-runtime.yaml` contains the namespace controller, executor configuration, RBAC, a1GiB training PVC and private network policies. No Argo server/UI, KFP database or metadata server is installed. Stage `data/training.jsonl` on the dedicated training PVC, verify SHA-256 `2d1c0cdd47206a35cdddd19ddcc7412cae55e92f8e63410e081b17525b2f3b88`, and create `hera-training-input` from `scripts/hera_training_task.py` as `task.py` and the DVC pointer as `training.jsonl.dvc`. Reuse GHCR pull access through a namespaced Secret without printing it. A new independent run must use a fresh PVC/reference in its rendered Workflow if earlier output must be retained. Author with:
+
+```bash
+UV_CACHE_DIR="$PWD/.build/uv-cache" uv tool run --from hera-workflows==7.2.0 \
+  --with pyyaml==6.0.3 python scripts/hera_workflow.py UNIQUE_WORKFLOW_NAME \
+  > .build/hera/workflow.yaml
+```
+
+Select training, review the generated Workflow and submit it only through the trusted OCI session. The four tasks use the existing qualified application image; registration uses the private MLflow REST/artifact API. Return to batch after verifying success.
+
+## Private end-to-end demonstration
+
+1. Show remote node health, Helm revisions, protected PVC UIDs, free disk and the selected profile. Show the100GiB object inventory evidence without downloading or regenerating the dataset.
+2. Show the streaming graph, five independently verified feature snapshots, fresh anomaly evidence and matching Eventing receipt IDs. A historical snapshot may exceed the300-second freshness policy; show saved fresh acceptance rather than presenting a stale snapshot as current.
+3. Through an SSH tunnel and remote localhost port forwarding, show NGINX unauthorized rejection and authorized prediction; query Grafana/Prometheus and correlate one saved request ID/trace ID in Loki/Tempo. Keep Basic Auth inside the encrypted SSH connection. Rotate/enter credentials outside Git.
+4. Select batch. Show the accepted Airflow DAG task ordering and Spark/Delta/Trino evidence for1,091,693 records. A read-only SQL demonstration may query the existing table; do not claim the entire100GiB was processed.
+5. Select serving to show the existing private InferenceService and its recorded prediction parity/zero/cold-start evidence. Do not repeat qualification unless a new demonstration run is deliberately authorized and resources fit.
+6. Select training to show the successful Hera DAG, four task logs, MLflow run/version, metrics and artifact checksum. Existing accepted run inspection does not require resubmission. Standalone Hera is not labeled Kubeflow.
+7. Restore batch, confirm Trino Ready, protected PVC UIDs unchanged and resource limits respected. Retain bounded evidence outside Git.
+
+Historical acceptance evidence is indexed in the architecture/roadmap: `.build/oci-m3/`, `.build/oci-m4/`, `.build/oci-fasttrack-phase2/`, `.build/final-five/`, `.build/oci-dataset/`, `.build/final-three/` and `.build/hera/`. Do not delete those directories during publication cleanup.
+
+## Security, finances and remaining course gaps
+
+Production image gates remain strict. Owner-approved development exceptions are specific to immutable digests and CVEs and expire no later than January21,2027. Argo4.1.8 controller and executor each have0 HIGH/1 explicitly approved CRITICAL; their approval does not cover another image. Exact scan/SBOM records and other image approvals are preserved in the evidence and architecture. A public repository does not make these images production-qualified.
+
+`.gitignore` excludes generated data/models, local `.build` evidence, credentials, private keys, licenses, Terraform variables/plans/state and kubeconfigs. Ignore rules protect ordinary staging, not forced adds; inspect staged files and history before publication. Never commit tokens, Secret data, credentials, license contents or private runtime dumps. Keep DVC pointer files and dependency locks tracked. Terraform state is sensitive and remains external.
+
+| Unresolved requirement | Exact boundary |
+|---|---|
+| Kubeflow Pipelines | API image has a scoped approved CRITICAL exception but27 unapproved HIGH findings and supporting-image gates. No KFP pipeline executed. Instructor confirmation is needed if standalone Hera is proposed as a substitute. |
+| Genuine MinIO | AIStor license path unavailable; its image HIGH approval remains separate. OCI Object Storage is not claimed as MinIO acceptance. |
+| GCP-specific requirements | GKE, GCS and Artifact Registry cloud acceptance remain unexecuted. OCI does not satisfy explicitly GCP-specific wording. Existing GCP Terraform is preserved and no GCP resources were provisioned. |
+| Full-scale processing / submission |100GiB storage is accepted; full100GiB Spark/Trino processing is not. Final course video, pull request review and instructor acceptance remain submission tasks. |
+
+Spending target remains$225 with$75 reserve from owner-confirmed$300 trial credits. Budget alerts are not hard caps; inspect OCI Billing for actual balance. Trial expiration is January23,2027 and teardown target January21,2027. Stopped compute still incurs storage charges. Start/stop/destroy procedures remain in the architecture and Terraform module; shutdown, destroy, publication, push and merge require explicit owner authorization.
+
+
+## Publication and merge readiness
+
+The publication review covers30 local implementation commits since local `main` (`8822be15e…`) through baseline `52857a0f…`; local main is an ancestor of the branch. The application/dependency changes, OCI infrastructure, private observability/authentication, bounded batch, dataset uploader, anomaly/Eventing integration, serving and standalone training changes have native regression coverage. Final native verification:201 passed/7 existing opt-in skips,86.11% coverage; Ruff/format passed; Helm validated39 resources over7 renders, including rejected negative fixtures; Argo CD schema/manual-promotion policy and OCI Terraform format/validate passed. GCP Terraform is unchanged, and the Flink savepoint branch/commit are preserved.
+
+Ready for a human-reviewed integration PR; no push, PR publication or merge has been performed. Review the deferred application Helm reconciliation before any future release upgrade: accepted live values and immutable StatefulSet constraints are not reconciled by merging source. Retain externally stored image recipes, approvals, model bundles, Terraform state and runtime evidence. Confirm exception expiry and billing/teardown dates before promotion. The course gaps above remain unresolved; a passing repository suite is not full course completion. Hosted CI and a review against a newly fetched remote main have not been repeated for this local preparation.
+
+No source/configuration file was deleted where historical qualification or deployment references still exist. Redundant README milestone narration was consolidated here; the architecture/roadmap retain historical evidence. The bounded credential-pattern review found no private-key/common-token patterns in tracked files or the branch commit diff history, and ignore checks passed for sensitive/generated paths. This is not an exhaustive secret-detection guarantee; forced adds can bypass ignore rules. Review the exact staged diff and any future visibility change separately. Machine-readable verification and checksum evidence are retained in ignored `.build/publication/merge-readiness.json`.

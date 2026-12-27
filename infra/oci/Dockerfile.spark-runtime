@@ -1,0 +1,12 @@
+FROM docker.io/library/spark@sha256:c2a5af8e5bf90d2093a057dd6712eaa11884aa47e8544987cff7d92fd885b36a AS distribution
+USER root
+COPY spark_runtime_patch.py /tmp/patch_runtime.py
+RUN python3 /tmp/patch_runtime.py && rm -rf /opt/spark/jars/connect-repl
+FROM docker.io/library/eclipse-temurin@sha256:c862c5db428391582017756c09c9940070d33932830a4f6cc37ac2785077b52e
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/* && useradd -u 10001 -m spark
+COPY --from=distribution /opt/spark /opt/spark
+ENV SPARK_HOME=/opt/spark PATH=/opt/spark/bin:$PATH PYSPARK_PYTHON=python3
+USER 10001
+WORKDIR /tmp
+ENTRYPOINT ["/opt/spark/bin/spark-submit"]

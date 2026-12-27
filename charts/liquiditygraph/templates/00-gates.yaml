@@ -1,4 +1,9 @@
 {{- $v := .Values -}}
+{{- if $v.autoscaling.inference.enabled -}}
+  {{- if or (not $v.components.inference) (lt (int $v.autoscaling.inference.maxReplicas) 1) (gt (int $v.autoscaling.inference.maxReplicas) 2) -}}
+    {{- fail "OCI inference HPA requires inference and at most two replicas" -}}
+  {{- end -}}
+{{- end -}}
 {{- range $name, $enabled := $v.components -}}
   {{- if and $enabled (not (has $name (list "kafka" "flink" "redis" "materializer" "inference" "producer"))) -}}
     {{- fail (printf "%s is blocked: image, dependency and runtime qualification required" $name) -}}
