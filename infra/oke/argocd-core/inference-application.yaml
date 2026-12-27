@@ -1,0 +1,29 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: liquiditygraph-inference
+  namespace: argocd
+spec:
+  sourceRepos:
+  - ssh://git@ssh.github.com:443/nhatminh06/liquiditygraph.git
+  destinations:
+  - server: https://kubernetes.default.svc.cluster.local
+    namespace: liquiditygraph
+  namespaceResourceWhitelist:
+  - group: apps
+    kind: Deployment
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: liquiditygraph-inference
+  namespace: argocd
+spec:
+  project: liquiditygraph-inference
+  source:
+    repoURL: ssh://git@ssh.github.com:443/nhatminh06/liquiditygraph.git
+    targetRevision: feature/oke-migration
+    path: infra/oke/inference-promotion
+  destination:
+    server: https://kubernetes.default.svc.cluster.local
+    namespace: liquiditygraph
