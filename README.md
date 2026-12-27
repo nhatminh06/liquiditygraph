@@ -22,6 +22,33 @@ M5.5 demo/publication preparation uses the existing procedure below, accepted ru
 
 Final release preparation (2026-12-27): merged `main` is `a4b2a3a1fcc0f23afbe33ee6ad8da9322be68ca9`; [post-merge CI](https://github.com/nhatminh06/liquiditygraph/actions/runs/52135744105) passed qualification, with image-release jobs skipped. A private unpublished `v1.0.0` GitHub draft uses the existing notes below and that exact target; no Git tag exists yet. Current release-preparation evidence, verified access commands, exact M5.6 inventory and archive/checksums are under ignored `.build/release-v1.0.0/`. Latest Usage API rollup: $9.850452 total / $2.709149 OKE, subject to reporting lag; Console credits need owner refresh. No publishing, compute stop or deletion was performed. Historical “merge not authorized” notes below describe the earlier preparation boundary; the owner subsequently merged it.
 
+## v1.0.1 model retrieval improvement
+
+**PARTIAL overall: implementation and one bounded local release-build trial PASS; private GitHub execution remains unverified.** Work is on `improvement/v1.0.1-mlflow-release`, retaining the OCI artifact-storage commit `f7ee881` and all intervening history. Owner-published v1.0.0 remains unchanged at `a4b2a3a1fcc0f23afbe33ee6ad8da9322be68ca9`; the draft/preparation notes below are historical.
+
+The OKE registry does not contain the old local-registry `liquiditygraph-logistic` entry. The owner explicitly approved source `liquiditygraph-hera-lg-hera-oke-m5` version1/run `d5f765b8c72e4ceea4b89976c41513de` for this build trial. Its model bytes match the qualified champion. `.github/release-model-v1.0.1.json` pins that exact source, artifact URI, model/metadata checksums, ordered-feature schema hash, physical DVC file identity, separate logical dataset hash and threshold0.2. The serving identity remains `liquiditygraph-logistic` version1; packaged `source_registry` records the actual OKE identity rather than relabeling its registry history.
+
+`liquiditygraph.bundle --approval` performs bounded GET-only retrieval through an existing credential-free loopback forward, disables proxies/redirects, checks registration before and after download, and verifies schema/lineage/threshold/checksums before unpickling or building. It refuses aliases, changed run/source, stale output and committed-model fallback. Only the three verified model files enter the Docker context; kubeconfigs, OCI/S3/OCIR credentials and the registry URL do not enter image layers. The release job uses an isolated private runner label `liquiditygraph-private-release`, not a public MLflow endpoint.
+
+Owner-only manual dispatch, first-attempt/exact-commit guards, the `approved-release` Environment, pinned images/dependencies, Trivy, CycloneDX SBOM, prediction checks and unused immutable OCIR tag verification remain. Manual dispatch skips the separate qualification image so the release job builds once. `publish_image` is a boolean defaulting to false. Publication additionally requires `APPROVED_PUBLICATION_COMMIT` equal to the reviewed SHA and changing the approval's `authorization` from `build-trial` to `release`; neither is authorized or performed here.
+
+The one local trial at implementation commit `862982e089aede101240729a6786a8a07df68cb0` built `liquiditygraph-inference:v101-mlflow-trial-862982e089ae`, image ID `sha256:02a0d07f7d6b843781cb824c35f1c2d98f3255941aa6e437c33389a5030b6c2f` (539,295,237 logical bytes). Actual packaged files matched the live download; Trivy0.77.0 with a still-current cached DB returned0 HIGH/0 CRITICAL, SBOM87 components, and five-vector probability/label plus runtime schema/lineage/threshold checks passed. Build steps were capped2GiB/no swap/1CPU; the hardened smoke container1GiB/1CPU. The owner-authorized kind pause was restored:17 Ready Pods and all3 local PVC UIDs preserved, unchanged8GiB cap. An initial startup API check transiently returned Forbidden; read-only retry passed without RBAC changes. No build/scan/smoke was repeated. Local CI235 passed/7 skips,86.33% coverage; focused tests36 passed.
+
+There was no private runner registered, and the existing OCI host has no build tool; no compute or runner was provisioned. The OKE champion, registry, seven PVCs,800 dataset objects,8 artifact objects and published v1.0.0 remain unchanged. Current reported spending:$10.249298 total/$2.918854 OKE, subject to lag. Evidence is ignored `.build/v101-release/`; the consolidated acceptance report distinguishes local PASS from pending hosted qualification. No push, replacement-image publication or promotion occurred.
+
+To finish hosted acceptance, the owner must review/push this branch and provide an isolated ephemeral one-job runner on authorized existing capacity, with the unique label, Linux x64, uv/Python provisioning support, Docker supporting `--resource`, and a private loopback forward to MLflow. Do not register a persistent runner on a shared workstation, expose the host Docker socket or owner signing/kubeconfig files to untrusted jobs, or let this runner accept PR jobs. Restrict runner assignment to the reviewed owner-dispatched workflow; labels alone are not an isolation boundary. Establish/qualify that isolation and read-only private connectivity before hosted PASS. See [GitHub ephemeral runner guidance](https://docs.github.com/en/actions/reference/runners/self-hosted-runners).
+
+After those prerequisites, set `approved-release` variables `MLFLOW_RELEASE_TRACKING_URI` to the runner's loopback URL and `APPROVED_RELEASE_COMMIT` to the full reviewed branch SHA. The build-only owner dispatch is:
+
+```bash
+gh workflow run ci.yml --ref improvement/v1.0.1-mlflow-release \
+  -f approved_commit="$(git rev-parse HEAD)" \
+  -f approved_model_name=liquiditygraph-hera-lg-hera-oke-m5 \
+  -f approved_model_version=1 -f publish_image=false
+```
+
+This is a remaining owner action, not a command executed in this task. Do not enable publication, modify v1.0.0 or promote the deployed champion without separate authorization. The already completed local build is not a hosted Actions result; full course acceptance remains PARTIAL.
+
 ## Draft v1.0.0 release notes
 
 **LiquidityGraph v1.0.0 is a private educational portfolio release candidate.** It demonstrates deterministic synthetic streaming and bounded batch processing on OCI, DVC/MLflow/Hera training, private FastAPI/KServe serving, observability, best-effort Knative Eventing, immutable OCIR publication and manually approved Argo CD promotion.

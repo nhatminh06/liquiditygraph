@@ -98,6 +98,15 @@ def test_release_build_requires_private_runner_exact_approval_and_opt_in_publica
     import yaml
 
     workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
+    events = workflow.get("on", workflow.get(True))
+    publish_input = events["workflow_dispatch"]["inputs"]["publish_image"]
+    assert publish_input["type"] == "boolean" and publish_input["default"] is False
+    qualification_build = next(
+        x
+        for x in workflow["jobs"]["qualify"]["steps"]
+        if x.get("name") == "Build isolated qualification image (never published)"
+    )
+    assert qualification_build["if"] == "github.event_name != 'workflow_dispatch'"
     job = workflow["jobs"]["approved-release-image"]
     assert job["runs-on"] == [
         "self-hosted",
