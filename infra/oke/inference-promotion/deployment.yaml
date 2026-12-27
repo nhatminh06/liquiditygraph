@@ -52,7 +52,7 @@ spec:
           value: /run/liquiditygraph/client.json
         - name: LG_SIMULATION_ID
           value: m5-oke-20261227T022337Z-1f1325
-        image: ord.ocir.io/axn1bzjvniqc/liquiditygraph/inference@sha256:cf2f052c7fba75fbb1b41c28f51eb6ccc90cb990785f56be3e773eff41d9996e
+        image: ord.ocir.io/axn1bzjvniqc/liquiditygraph/inference@sha256:2a129583be84a34e5dd0315ccdd1823a8cb8d745f7c4a869b0de045789b96978
         imagePullPolicy: IfNotPresent
         livenessProbe:
           failureThreshold: 3
@@ -127,7 +127,7 @@ spec:
         - -m
         - liquiditygraph.deploy
         - stage
-        image: ord.ocir.io/axn1bzjvniqc/liquiditygraph/inference@sha256:cf2f052c7fba75fbb1b41c28f51eb6ccc90cb990785f56be3e773eff41d9996e
+        image: ord.ocir.io/axn1bzjvniqc/liquiditygraph/inference@sha256:2a129583be84a34e5dd0315ccdd1823a8cb8d745f7c4a869b0de045789b96978
         imagePullPolicy: IfNotPresent
         name: private-config
         resources:
