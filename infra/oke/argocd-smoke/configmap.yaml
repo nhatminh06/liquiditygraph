@@ -7,4 +7,4 @@ metadata:
     app.kubernetes.io/part-of: liquiditygraph-m5
     app.kubernetes.io/component: gitops-smoke
 data:
-  revision: A
+  revision: B
