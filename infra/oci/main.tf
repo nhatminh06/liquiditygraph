@@ -74,6 +74,17 @@ resource "oci_core_security_list" "dev" {
       max = 22
     }
   }
+  dynamic "egress_security_rules" {
+    for_each = var.oke_api_cidr == null ? [] : [var.oke_api_cidr]
+    content {
+      protocol    = "6"
+      destination = egress_security_rules.value
+      tcp_options {
+        min = 6443
+        max = 6443
+      }
+    }
+  }
   egress_security_rules {
     protocol    = "6"
     destination = "0.0.0.0/0"

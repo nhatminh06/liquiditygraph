@@ -79,3 +79,26 @@ run "reject_oversized_compute" {
   }
   expect_failures = [var.ocpus]
 }
+
+run "private_oke_bastion_access_only" {
+  command = plan
+  variables {
+    tenancy_id          = "ocid1.tenancy.oc1..test"
+    region              = "us-chicago-1"
+    availability_domain = "test-AD-1"
+    ubuntu_image_id     = "ocid1.image.oc1..ubuntu2404"
+    admin_cidr          = "192.0.2.10/32"
+    ssh_public_key      = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey"
+    alert_email         = "owner@example.invalid"
+    bucket_name         = "liquiditygraph-test-artifacts"
+    oke_api_cidr        = "10.72.2.0/24"
+  }
+  assert {
+    condition     = length(oci_core_security_list.dev.ingress_security_rules) == 1 && one(oci_core_security_list.dev.ingress_security_rules).source == "192.0.2.10/32"
+    error_message = "OKE access must not widen ingress."
+  }
+  assert {
+    condition     = length([for r in oci_core_security_list.dev.egress_security_rules : r if r.destination == "10.72.2.0/24" && r.protocol == "6" && length(r.tcp_options) == 1 && try(r.tcp_options[0].min, 0) == 6443 && try(r.tcp_options[0].max, 0) == 6443]) == 1
+    error_message = "Bastion access must be only TCP6443 to the reviewed private API subnet."
+  }
+}
