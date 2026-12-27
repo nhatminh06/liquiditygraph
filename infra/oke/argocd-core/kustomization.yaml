@@ -94,16 +94,6 @@ patches:
       metadata:
         name: argocd-applicationset-controller-network-policy
   - target:
-      kind: ConfigMap
-      name: argocd-cmd-params-cm
-    patch: |-
-      apiVersion: v1
-      kind: ConfigMap
-      metadata:
-        name: argocd-cmd-params-cm
-      data:
-        application.namespaces: argocd
-  - target:
       kind: Role
       name: argocd-application-controller
     patch: |-
@@ -113,6 +103,9 @@ patches:
           - apiGroups: [""]
             resources: ["configmaps", "events"]
             verbs: ["create", "get", "list", "patch", "update", "watch"]
+          - apiGroups: [""]
+            resources: ["secrets"]
+            verbs: ["get", "list", "watch"]
           - apiGroups: ["argoproj.io"]
             resources: ["applications", "applications/finalizers", "appprojects"]
             verbs: ["get", "list", "patch", "update", "watch"]
