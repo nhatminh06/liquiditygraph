@@ -106,7 +106,27 @@ Ready for a human-reviewed integration PR; no push, PR publication or merge has 
 
 No source/configuration file was deleted where historical qualification or deployment references still exist. Redundant README milestone narration was consolidated here; the architecture/roadmap retain historical evidence. The bounded credential-pattern review found no private-key/common-token patterns in tracked files or the branch commit diff history, and ignore checks passed for sensitive/generated paths. This is not an exhaustive secret-detection guarantee; forced adds can bypass ignore rules. Review the exact staged diff and any future visibility change separately. Machine-readable verification and checksum evidence are retained in ignored `.build/publication/merge-readiness.json`.
 
-## M5 OKE migration readiness — approval pending
+## M5 OKE migration — provisioned, infrastructure acceptance incomplete
+
+Current status (2026-12-27): the owner approved both saved plans below. The bastion rule applied; OKE created12 managed resources, but all four repository creates failed because OCI returned `Setting isImmutable is not currently supported`. Image pushes started before that failure was confirmed and auto-created four private repositories in tenancy root. This placement deviation was corrected only after separate preparation/apply approvals: `.build/m5/registry-recovery.tfplan`, SHA-256 `1471041ef2eb891f7c6e8693e91fadea57260953fe8e9f8402924fb629be3f63`, performed0 creates/4 in-place compartment-and-tag updates/0 destroys. All four repositories are now in `liquiditygraph-oke`. Server-side tag immutability is unavailable and explicitly waived for this migration; references must use verified digests, with unused-tag checks before publication. The historical readiness proposal below is superseded by these actual results.
+
+The Basic cluster is ACTIVE, private API `10.72.2.89:6443`, worker `10.72.3.122` Ready atv1.35.10 with no public IP; allocatable CPU7803m and memory29038212Ki. Authenticated access uses isolated `.build/m5/oke.kubeconfig` and a localhost-only SOCKS tunnel through the trusted original VM; TLS verification remains enabled. Qualified inference/Kafka/Flink/Redis indexes, platform/attestation manifests, configurations and every layer were independently pulled from OCIR and SHA-256 verified; graph details are in `.build/m5/registry-integrity.json`. Existing source indexes are preserved. Temporary local OCIR authentication uses a signed token and ignored0600 files, not a newly generated long-lived auth token; no signing key/token was copied to a worker.
+
+**Runtime blocker:** OCI confirms a100GB boot volume, but the worker root filesystem exposes31,608,274,944 bytes with21,472,239,616 bytes free, below the30GiB reserve. No application deployment, CSI claim or filesystem modification has been performed on OKE. Oracle documents root expansion within the existing volume using `sudo /usr/libexec/oci-growfs -y`, followed by a kubelet restart; see [worker root expansion](https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/contengextendingrootpartitionmanually.htm). The instance-guarded operator script `.build/m5/worker-growfs.sh` is prepared but unexecuted. Root access/maintenance must be established without changing the original VM or adding standing credentials. CSI read/write/restart, private worker image pulls and NetworkPolicy enforcement remain acceptance gates; node Ready alone does not prove them.
+
+Core registry identities (all are OCI indexes; child/config/layer and attestation identities are recorded in ignored integrity evidence):
+
+| Repository under `ord.ocir.io/axn1bzjvniqc/liquiditygraph/` | Verified digest |
+|---|---|
+| inference | `sha256:07a10e57bf7b097e764dd7231989f5e0de5a51137e5c7c72c101292f242c5323` |
+| kafka | `sha256:aca2f35d81fce1c73284b398e25e277743a20d01f43448330ecae3ed7c99fceb` |
+| flink | `sha256:5832d56d3fadb97f0be034ab5bf61a8147cdb6bff66a9c8aa4432101776ced68` |
+| redis | `sha256:301f882cecf327067e27bcb0057198772b91c9cdcb6d37d6971deebee5bea097` |
+
+For subsequent copies, verify the repository exists in the intended compartment before any push: OCIR can auto-create a missing repository in tenancy root. Use an unused destination tag and an OCI-native tool (`oras cp --include-referrers SOURCE@sha256:DIGEST DESTINATION:UNUSED_TAG` with protected registry configuration); compare source/destination indexes and children, then independently download/hash configurations and layers. Never copy a platform subset or rewrite media types. Check for tag existence immediately before copying; this is an operational check, not server-enforced immutability or a concurrency lock. Production security qualification remains separate. Future `infra/oci` plans must preserve `oke_api_cidr = "10.72.2.0/24"` in ignored operator variables; its default is null for non-OKE environments.
+
+The worker began billing at2026-12-27T01:37:48.807Z; review the48h overlap assumption by2026-12-29T01:37:48.807Z. No original VM stop or cutover is authorized. Original K3s releases remain1/10, core streaming Pods Running and protected PVC UIDs unchanged. Existing Grafana historical terminated-Pod accumulation was observed read-only; no cleanup or Helm reconciliation was attempted. Both computes running throughout the window still exceed the approved spending target.
+
 
 PR#4 was merged at `7dc57a818504385f0a7adde3dffc85df4e6cdf4b`; hosted main CI passed. Migration work is local on `feature/oke-migration`. The accepted K3s deployment remains the live platform; **no OKE resources have been provisioned and no images have been published to OCIR**.
 

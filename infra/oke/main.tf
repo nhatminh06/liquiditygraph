@@ -230,8 +230,9 @@ resource "oci_artifacts_container_repository" "images" {
   compartment_id = local.compartment_id
   display_name   = each.value
   is_public      = false
-  is_immutable   = true
-  freeform_tags  = local.tags
+  # OCIR rejects isImmutable in this region; deployments must use verified digests.
+  is_immutable  = false
+  freeform_tags = local.tags
 }
 
 resource "oci_identity_compartment" "oke" {

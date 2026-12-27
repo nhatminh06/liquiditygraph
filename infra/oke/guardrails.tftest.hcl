@@ -26,8 +26,8 @@ run "private_minimal_oke" {
     error_message = "Worker sizing changed from the reviewed single-node profile."
   }
   assert {
-    condition     = alltrue([for repo in oci_artifacts_container_repository.images : !repo.is_public && repo.is_immutable])
-    error_message = "OCIR repositories must remain private and immutable."
+    condition     = alltrue([for repo in oci_artifacts_container_repository.images : !repo.is_public && !repo.is_immutable])
+    error_message = "OCIR repositories must remain private; unsupported immutability cannot be requested."
   }
   assert {
     condition     = oci_identity_compartment.oke.compartment_id == var.compartment_id
