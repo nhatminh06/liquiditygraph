@@ -1,32 +1,50 @@
-# Architecture (target, unqualified)
+# Architecture — current OCI educational deployment
 
 ```mermaid
 flowchart LR
-  P[Public observations] --> B[Spark batch]
-  S[Synthetic transactions] --> K[Kafka]
-  B --> D[Delta Lake on MinIO or GCS]
-  K --> F[Flink event-time windows]
-  F --> D
-  F --> KF[Kafka feature topic]
-  KF --> FM[Bounded feature materializer]
-  FM --> R[Redis online features]
-  D --> T[Trino analysis]
-  D --> A[Airflow orchestration]
-  D --> M[MLflow and DVC lineage]
-  M --> API[FastAPI preprocessing and postprocessing]
-  R --> API
-  API --> KS[KServe and Knative]
-  D --> G[Simulated exposure graph]
-  G --> C[Rust contagion and Monte Carlo]
-  KS --> O[OpenTelemetry Prometheus Grafana Loki Tempo Evidently]
-  C --> O
+  Owner[Owner via trusted SSH] --> VM[Existing OCI E5 VM / private K3s API]
+  subgraph OCI[Existing OCI infrastructure]
+    OS[Private OCI Object Storage: 100 GiB / 800 objects]
+    subgraph K3S[Single-node K3s: sequential profiles]
+      Producer[Synthetic producer] --> Kafka[Kafka persistent log]
+      Kafka --> Flink[Flink event-time windows]
+      Flink --> Features[Kafka feature topic]
+      Features --> Materializer[Feature materializer]
+      Materializer --> Redis[Redis persistent snapshots]
+      Redis --> API[FastAPI inference]
+      API --> Decisions[Anomaly decisions / Kafka]
+      Decisions --> Adapter[Bounded CloudEvent adapter]
+      Adapter --> Eventing[Private Knative Eventing channel]
+      Auth[Private NGINX authentication] --> API
+      Airflow[Finite Airflow scheduler] --> Spark[Spark / Delta batch stage]
+      Spark --> Delta[Delta tables on attached data volume]
+      Delta --> Trino[Private Trino SQL]
+      DVC[DVC identity: 7200 training rows] --> Hera[Hera-authored Argo DAG]
+      Hera --> Train[Preprocess / train / evaluate]
+      Train --> MLflow[Private MLflow registry and artifacts]
+      Bundle[Qualified model bundle] --> API
+      Bundle --> KServe[Private KServe / Knative / Kourier]
+      API --> Observability[Prometheus / Grafana / Loki / Tempo]
+      DVC -. bounded reference sample .-> Drift[Deterministic Evidently qualification]
+      PVC[Protected Kafka / Redis / Flink PVCs]
+      TrainingPVC[Dedicated training artifact PVC]
+      Train --> TrainingPVC
+    end
+    OS --> Stage[Bounded checksum-verified partition staging]
+    Stage --> Spark
+  end
+  VM --> K3S
 ```
 
-Public observations, generated transactions, and simulated institutional relationships carry distinct provenance fields and storage namespaces. Prediction labels require independent evidence before supervised claims. Graph propagation and simulation are scenario tools, not empirical interbank exposure estimates.
+The batch edge uses staged local partitions, not native Spark-to-OCI access. The model bundle is checksum-qualified; training creates a candidate in MLflow and does not automatically promote it into inference. The diagram shows accepted components, not simultaneous activation. Public observations, synthetic transactions and simulated exposures remain distinct; synthetic metrics establish software behavior only.
 
 ## Delivery and operations
 
-GitHub Actions runs lint, tests and a strictly-above-80% coverage gate before building images. Later workflows scan qualified images with Trivy, sign with Cosign, publish immutable digests to Artifact Registry, and promote a digest only after explicit manual approval. Argo CD pulls Helm desired state from `gitops/`, detects drift, reports health, and supports rollback by Git revert. NGINX authentication, RBAC, network policies, HPA and KServe scale-to-zero are future qualification gates. GitOps can later move to a separate repository by preserving chart paths, digest references and Argo CD application sources; repository credentials and promotion policy must be requalified. No deployment controller is installed in M0.0.
+OCI is the actual cloud qualification target. Streaming Helm revision1 and observability revision10 are frozen; the existing local kind cluster and GCP Terraform are preserved. `scripts/oci_workload_profile.py` operates only through trusted OCI SSH and changes independent replica profiles. Streaming and observability remain active; serving adds KServe dependencies, batch restores Trino and uses finite Airflow/Spark stages, and training adds the namespace-only Argo controller with sequential tasks. Maximum OCI workload limits are6CPU/24GiB with30GiB free disk reserve. Local limits remain8GiB containers and40GiB project storage. The activation check counts draining Pods but is not a permanent aggregate controller; do not combine independent load/HPA trials.
+
+All application endpoints are private. Runtime artifacts, scans, SBOMs, approvals, Terraform state and datasets remain outside Git. Production gates remain strict; digest-specific educational exceptions expire January21,2027. No public endpoint, new infrastructure, push, merge or automatic deployment is authorized by documentation. Full application Helm reconciliation remains deferred after failed upgrades; the live image/OTLP values must be preserved during any separately reviewed maintenance. Local GitOps acceptance is historical and does not imply OCI GitOps reconciliation.
+
+The sections below preserve milestone decisions and historical qualification evidence. Later dated entries supersede earlier blocked/planned statuses. Current reproducible operations and acceptance boundaries are consolidated in [README](../README.md).
 
 ## Architecture decisions
 
