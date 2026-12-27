@@ -24,7 +24,7 @@ Final release preparation (2026-12-27): merged `main` is `a4b2a3a1fcc0f23afbe33e
 
 ## v1.0.1 model retrieval improvement
 
-**Hosted build acceptance PASS.** Work is on `improvement/v1.0.1-mlflow-release`, retaining the OCI artifact-storage commit `f7ee881` and all intervening history. Owner-published v1.0.0 remains unchanged at `a4b2a3a1fcc0f23afbe33ee6ad8da9322be68ca9`; the draft/preparation notes below are historical.
+**Hosted build acceptance PASS.** The v1.0.1 release authorization fix is prepared on `fix/v1.0.1-main-release-authorization` from merged `main`, retaining the OCI artifact-storage commit `f7ee881` and all intervening history. Owner-published v1.0.0 remains unchanged at `a4b2a3a1fcc0f23afbe33ee6ad8da9322be68ca9`; the draft/preparation notes below are historical.
 
 The OKE registry does not contain the old local-registry `liquiditygraph-logistic` entry. The owner explicitly approved source `liquiditygraph-hera-lg-hera-oke-m5` version1/run `d5f765b8c72e4ceea4b89976c41513de` for this build trial. Its model bytes match the qualified champion. `.github/release-model-v1.0.1.json` pins that exact source, artifact URI, model/metadata checksums, ordered-feature schema hash, physical DVC file identity, separate logical dataset hash and threshold0.2. The serving identity remains `liquiditygraph-logistic` version1; packaged `source_registry` records the actual OKE identity rather than relabeling its registry history.
 
@@ -32,11 +32,11 @@ The owner-controlled live MLflow retrieval produced the exact bundle committed a
 
 `liquiditygraph.bundle --approval` performs bounded GET-only retrieval through an existing credential-free loopback forward, disables proxies/redirects, checks registration before and after download, and verifies schema/lineage/threshold/checksums before unpickling. The GitHub-hosted release job runs the same identity/checksum/schema/lineage/threshold checks against the owner-prepared bundle before staging it for Docker. No MLflow endpoint or credential is sent to GitHub Actions, and only the three verified model files enter the image context.
 
-Owner-only manual dispatch, first-attempt/exact-commit guards, the `approved-release` Environment, pinned images/dependencies, Trivy, CycloneDX SBOM, prediction checks and unused immutable OCIR tag verification remain. Manual dispatch skips the separate qualification image so the release job builds once. `publish_image` is a boolean defaulting to false. Publication additionally requires `APPROVED_PUBLICATION_COMMIT` equal to the reviewed SHA and changing the approval's `authorization` from `build-trial` to `release`; neither is authorized or performed here.
+Owner-only manual dispatch, first-attempt/exact-commit/workflow-SHA guards, the `approved-release` Environment, pinned images/dependencies, Trivy, CycloneDX SBOM, prediction checks and unused immutable OCIR tag verification remain. Release jobs now run only from `main`; manual dispatch skips the separate qualification image so the release job builds once. `publish_image` defaults to false. With explicit owner approval, this PR changes the exact qualified model approval to `authorization: release`; publication still requires both Environment commit variables to equal the merged `main` SHA and an owner manual dispatch with `publish_image=true`.
 
 The one local trial at implementation commit `862982e089aede101240729a6786a8a07df68cb0` built `liquiditygraph-inference:v101-mlflow-trial-862982e089ae`, image ID `sha256:02a0d07f7d6b843781cb824c35f1c2d98f3255941aa6e437c33389a5030b6c2f` (539,295,237 logical bytes). Actual packaged files matched the live download; Trivy0.77.0 with a still-current cached DB returned0 HIGH/0 CRITICAL, SBOM87 components, and five-vector probability/label plus runtime schema/lineage/threshold checks passed. Build steps were capped2GiB/no swap/1CPU; the hardened smoke container1GiB/1CPU. The owner-authorized kind pause was restored:17 Ready Pods and all3 local PVC UIDs preserved, unchanged8GiB cap. An initial startup API check transiently returned Forbidden; read-only retry passed without RBAC changes. No build/scan/smoke was repeated. Local CI235 passed/7 skips,86.33% coverage; focused tests36 passed.
 
-The hosted release job uses GitHub-hosted Ubuntu, reusing the successful v1.0.0 build/scan/SBOM/parity pipeline. Owner-only, first-attempt and exact-commit guards remain. `publish_image` defaults false; publication still needs separate `APPROVED_PUBLICATION_COMMIT` authorization and a manifest changed to `authorization: release`. The guarded build-only dispatch was:
+The hosted release job uses GitHub-hosted Ubuntu, reusing the successful v1.0.0 build/scan/SBOM/parity pipeline. The prior guarded build-only dispatch was:
 
 The build-only hosted acceptance passed in [Actions run 52149220989](https://github.com/nhatminh06/liquiditygraph/actions/runs/52149220989) at commit `a9ce3f8caaa3a43b3db374191c6912c46c84576e`. Qualification and exact owner authorization passed; the job staged the approved bundle, built the AMD64 image, passed Trivy with0 HIGH/0 CRITICAL, retained CycloneDX1.7 SBOM with87 components, and passed hardened inference parity for the five approved vectors. The publish step was skipped. The first dispatch was blocked before the release job because the environment allowlist did not include this branch; only `improvement/v1.0.1-mlflow-release` was added alongside the existing `feature/oke-migration` entry, then the single release build passed. No new OCI compute, MLflow access route, image publication, registry mutation or OKE promotion occurred. The post-run preservation check passed for the champion, registry history, all seven Bound PVCs,800 dataset objects,8 MLflow artifact objects and v1.0.0.
 
@@ -47,7 +47,25 @@ gh workflow run ci.yml --ref improvement/v1.0.1-mlflow-release \
   -f approved_model_version=1 -f publish_image=false
 ```
 
-Do not enable publication, modify v1.0.0 or promote the deployed champion during build acceptance. The hosted acceptance is complete and the v1.0.1 pull request is prepared for review. Actual OCIR publication and Argo CD promotion remain separate owner-authorized actions.
+After this PR is merged and its post-merge CI passes, the owner must set both `approved-release` Environment variables to that exact full `main` SHA:
+
+```bash
+read -r -p 'Paste the full main SHA from successful post-merge CI: ' MAIN_SHA
+[[ "$MAIN_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+gh variable set APPROVED_RELEASE_COMMIT --env approved-release --body "$MAIN_SHA"
+gh variable set APPROVED_PUBLICATION_COMMIT --env approved-release --body "$MAIN_SHA"
+```
+
+In Environment deployment branch rules, allow only `main` for `approved-release`. Then the owner may dispatch the workflow from `main` with the exact SHA and `publish_image=true`:
+
+```bash
+gh workflow run ci.yml --ref main \\
+  -f approved_commit="$MAIN_SHA" \\
+  -f approved_model_name=liquiditygraph-hera-lg-hera-oke-m5 \\
+  -f approved_model_version=1 -f publish_image=true
+```
+
+The workflow rejects non-owner dispatches, reruns, non-main refs, SHA/workflow-SHA mismatches, and publication while the manifest is not release-authorized or `APPROVED_PUBLICATION_COMMIT` does not match. This PR does not dispatch publication, modify v1.0.0 or promote the deployed champion. Argo CD promotion remains a separate owner-authorized action after the immutable OCIR digest is verified.
 
 ## Draft v1.0.0 release notes
 

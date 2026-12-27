@@ -115,7 +115,7 @@ jobs:
           uv run python -m scripts.container_smoke
 
   authorize-release:
-    if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != '' && github.actor == 'nhatminh06' && github.triggering_actor == 'nhatminh06' && github.run_attempt == 1 && github.ref == 'refs/heads/improvement/v1.0.1-mlflow-release' && github.sha == inputs.approved_commit && github.workflow_sha == inputs.approved_commit
+    if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != '' && github.actor == 'nhatminh06' && github.triggering_actor == 'nhatminh06' && github.run_attempt == 1 && github.ref == 'refs/heads/main' && github.sha == inputs.approved_commit && github.workflow_sha == inputs.approved_commit
     runs-on: ubuntu-latest
     environment: approved-release
     steps:
@@ -130,15 +130,15 @@ jobs:
           test "$GITHUB_ACTOR" = nhatminh06
           test "$GITHUB_TRIGGERING_ACTOR" = nhatminh06
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$GITHUB_REF" = refs/heads/improvement/v1.0.1-mlflow-release
-          test "$GITHUB_WORKFLOW_REF" = nhatminh06/liquiditygraph/.github/workflows/ci.yml@refs/heads/improvement/v1.0.1-mlflow-release
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_WORKFLOW_REF" = nhatminh06/liquiditygraph/.github/workflows/ci.yml@refs/heads/main
           [[ "$TRUSTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           test "$APPROVED_COMMIT" = "$TRUSTED_COMMIT"
           test "$GITHUB_SHA" = "$TRUSTED_COMMIT"
           test "$GITHUB_WORKFLOW_SHA" = "$TRUSTED_COMMIT"
 
   approved-release-image:
-    if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != '' && github.actor == 'nhatminh06' && github.triggering_actor == 'nhatminh06' && github.run_attempt == 1 && github.ref == 'refs/heads/improvement/v1.0.1-mlflow-release' && github.sha == inputs.approved_commit && github.workflow_sha == inputs.approved_commit
+    if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != '' && github.actor == 'nhatminh06' && github.triggering_actor == 'nhatminh06' && github.run_attempt == 1 && github.ref == 'refs/heads/main' && github.sha == inputs.approved_commit && github.workflow_sha == inputs.approved_commit
     needs: [qualify, authorize-release]
     environment: approved-release
     runs-on: ubuntu-latest
