@@ -38,7 +38,7 @@ spec:
       annotations:
         liquiditygraph.io/qualified-local-image-id: sha256:aca2f35d81fce1c73284b398e25e277743a20d01f43448330ecae3ed7c99fceb
     spec:
-      imagePullSecrets: [{name: ghcr-pull}]
+      imagePullSecrets: {{ .Values.imagePullSecrets | toJson }}
       serviceAccountName: {{ .Release.Name }}-kafka
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 60
@@ -83,7 +83,7 @@ spec:
             - {name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR, value: "1"}
             - {name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR, value: "1"}
             - {name: KAFKA_AUTO_CREATE_TOPICS_ENABLE, value: "false"}
-            - {name: KAFKA_LOG_DIRS, value: /var/lib/kafka/data}
+            - {name: KAFKA_LOG_DIRS, value: {{ printf "/var/lib/kafka/data%s" (ternary (printf "/%s" .Values.kafka.dataSubdirectory) "" (ne .Values.kafka.dataSubdirectory "")) | quote }}}
             - {name: KAFKA_HEAP_OPTS, value: "-Xms256m -Xmx512m"}
             - {name: TMPDIR, value: /tmp}
           startupProbe:
@@ -113,5 +113,5 @@ spec:
         accessModes: [ReadWriteOnce]
         storageClassName: {{ .Values.storageClass | quote }}
         resources:
-          requests: {storage: 5Gi}
+          requests: {storage: {{ .Values.persistence.kafkaSize | quote }}}
 {{- end }}

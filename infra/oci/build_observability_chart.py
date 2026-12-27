@@ -1,6 +1,8 @@
 """Package existing OCI manifests as an independent observability Helm release."""
 
-import sys
+import argparse
+import json
+import re
 from pathlib import Path
 
 import yaml
@@ -19,7 +21,7 @@ def documents(path: Path):
     return [item for item in yaml.safe_load_all(path.read_text()) if item]
 
 
-def make_chart(destination: Path) -> None:
+def make_chart(destination: Path, *, images=None, pull_secret=None) -> None:
     templates = destination / "templates"
     templates.mkdir(parents=True, exist_ok=True)
     (destination / "Chart.yaml").write_text(
@@ -102,14 +104,43 @@ def make_chart(destination: Path) -> None:
         }
     )
 
+    if images is not None:
+        deployments = [item for item in items if item["kind"] == "Deployment"]
+        if set(images) != {item["metadata"]["name"] for item in deployments}:
+            raise ValueError(
+                "registry mapping must cover exactly the deployed components"
+            )
+        if not pull_secret:
+            raise ValueError("private registry mapping requires a pull Secret")
+        for item in deployments:
+            image = images[item["metadata"]["name"]]
+            if not re.fullmatch(r"[^\s]+@sha256:[a-f0-9]{64}", image):
+                raise ValueError("registry mapping requires immutable image references")
+            pod = item["spec"]["template"]["spec"]
+            pod["containers"][0]["image"] = image
+            pod["imagePullSecrets"] = [{"name": pull_secret}]
+            if item["metadata"]["name"] == "oci-grafana":
+                # Slim images otherwise download unqualified plugins and overflow scratch.
+                pod["containers"][0]["env"].extend(
+                    [
+                        {"name": "GF_PLUGINS_PREINSTALL_DISABLED", "value": "true"},
+                        {"name": "GF_PLUGINS_PLUGIN_ADMIN_ENABLED", "value": "false"},
+                    ]
+                )
+
     (templates / "components.yaml").write_text(
         "".join("---\n" + yaml.safe_dump(item, sort_keys=False) for item in items)
     )
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit(
-            "usage: python infra/oci/build_observability_chart.py OUTPUT_DIR"
-        )
-    make_chart(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("destination", type=Path)
+    parser.add_argument("--images", type=Path)
+    parser.add_argument("--pull-secret")
+    args = parser.parse_args()
+    make_chart(
+        args.destination,
+        images=json.loads(args.images.read_text()) if args.images else None,
+        pull_secret=args.pull_secret,
+    )

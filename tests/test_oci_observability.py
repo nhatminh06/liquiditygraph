@@ -405,3 +405,33 @@ def test_chart_can_configure_private_tempo_otlp_endpoint():
     assert tempo_egress["spec"]["egress"][0]["ports"] == [
         {"protocol": "TCP", "port": 4318}
     ]
+
+
+def test_oke_chart_uses_verified_registry_mapping(tmp_path):
+    from infra.oci.build_observability_chart import make_chart
+
+    names = {
+        "oci-prometheus",
+        "oci-grafana",
+        "oci-loki",
+        "oci-tempo",
+        "oci-alloy",
+        "oci-inference-nginx",
+    }
+    images = {
+        name: "ord.ocir.io/test/" + name + "@sha256:" + "a" * 64 for name in names
+    }
+    make_chart(tmp_path, images=images, pull_secret="ocir-pull")
+    docs = list(
+        yaml.safe_load_all((tmp_path / "templates/components.yaml").read_text())
+    )
+    deployed = [d for d in docs if d and d["kind"] == "Deployment"]
+    assert {d["metadata"]["name"] for d in deployed} == names
+    for item in deployed:
+        pod = item["spec"]["template"]["spec"]
+        assert pod["imagePullSecrets"] == [{"name": "ocir-pull"}]
+        assert pod["containers"][0]["image"] == images[item["metadata"]["name"]]
+        if item["metadata"]["name"] == "oci-grafana":
+            env = {e["name"]: e.get("value") for e in pod["containers"][0]["env"]}
+            assert env["GF_PLUGINS_PREINSTALL_DISABLED"] == "true"
+            assert env["GF_PLUGINS_PLUGIN_ADMIN_ENABLED"] == "false"

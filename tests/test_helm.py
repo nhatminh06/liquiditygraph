@@ -371,3 +371,68 @@ def test_online_inference_configuration_changes_existing_api_behavior(enabled):
     assert env.get("LG_SIMULATION_ID") == ("simulation-2" if enabled else None)
     assert env["LG_REGISTRY"] == "bundle"
     assert env["LG_EXPECTED_MODEL_SHA256"] == "a" * 64
+
+
+def test_oke_values_preserve_qualified_images_and_csi_contracts():
+    result = render(
+        "--values",
+        str(CHART / "values-oke.yaml"),
+        *set_value("app.simulation", "oke-contract-check"),
+        *set_value("components.producer", "true"),
+        *set_value("app.start", "2026-12-27T00:00:00Z"),
+    )
+    assert result.returncode == 0, result.stderr
+    resources = [r for r in yaml.safe_load_all(result.stdout) if r]
+    claims = [r for r in resources if r["kind"] == "PersistentVolumeClaim"]
+    for resource in resources:
+        if resource["kind"] in {"Deployment", "StatefulSet", "Job"}:
+            pod = resource["spec"]["template"]["spec"]
+            assert pod["imagePullSecrets"] == [{"name": "ocir-pull"}]
+            for container in pod["containers"] + pod.get("initContainers", []):
+                assert container["image"].startswith("ord.ocir.io/")
+            if resource["kind"] == "StatefulSet":
+                claims.extend(resource["spec"]["volumeClaimTemplates"])
+            if resource["metadata"]["name"] == "lg-inference":
+                assert pod["containers"][0]["image"].endswith(
+                    "@sha256:07a10e57bf7b097e764dd7231989f5e0de5a51137e5c7c72c101292f242c5323"
+                )
+            if resource["metadata"]["name"] in {"lg-materializer", "lg-producer"}:
+                assert pod["containers"][0]["image"].endswith(
+                    "@sha256:5a19a95ac5c74e16f3a5933a51cc3cbe2deb62cc3297751b3258ebec5cb3b91d"
+                )
+    assert len(claims) == 3
+    assert all(c["spec"]["accessModes"] == ["ReadWriteOnce"] for c in claims)
+    assert all(c["spec"]["storageClassName"] == "liquiditygraph-retain" for c in claims)
+    assert all(c["spec"]["resources"]["requests"]["storage"] == "50Gi" for c in claims)
+    kafka = next(
+        r
+        for r in resources
+        if r["kind"] == "StatefulSet" and r["metadata"]["name"] == "lg-kafka"
+    )
+    env = {
+        v["name"]: v["value"]
+        for v in kafka["spec"]["template"]["spec"]["containers"][0]["env"]
+    }
+    assert env["KAFKA_LOG_DIRS"] == "/var/lib/kafka/data/broker"
+    assert "PrometheusReporterFactory" not in result.stdout
+    assert "state.checkpoints.dir: file:///state/checkpoints" in result.stdout
+    assert "ghcr-pull" not in result.stdout
+    assert "oci-tempo.liquiditygraph.svc.cluster.local:4318/v1/traces" in result.stdout
+    assert (
+        render(
+            "--values",
+            str(CHART / "values-oke.yaml"),
+            *set_value("app.simulation", "oke-contract-check"),
+            *set_value("images.inference", "unqualified:latest"),
+        ).returncode
+        != 0
+    )
+    assert (
+        render(
+            "--values",
+            str(CHART / "values-oke.yaml"),
+            *set_value("app.simulation", "oke-contract-check"),
+            *set_value("kafka.dataSubdirectory", "../escape"),
+        ).returncode
+        != 0
+    )

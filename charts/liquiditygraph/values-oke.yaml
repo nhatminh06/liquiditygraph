@@ -1,0 +1,38 @@
+# New OKE releases only. Never use this overlay to reconcile the frozen K3s release.
+profile: streaming
+storageClass: liquiditygraph-retain
+flinkStorageClass: liquiditygraph-retain
+imagePullSecrets: [{name: ocir-pull}]
+persistence:
+  kafkaSize: 50Gi
+  redisSize: 50Gi
+  flinkSize: 50Gi
+images:
+  kafka: ord.ocir.io/axn1bzjvniqc/liquiditygraph/kafka@sha256:aca2f35d81fce1c73284b398e25e277743a20d01f43448330ecae3ed7c99fceb
+  flink: ord.ocir.io/axn1bzjvniqc/liquiditygraph/flink@sha256:5832d56d3fadb97f0be034ab5bf61a8147cdb6bff66a9c8aa4432101776ced68
+  redis: ord.ocir.io/axn1bzjvniqc/liquiditygraph/redis@sha256:301f882cecf327067e27bcb0057198772b91c9cdcb6d37d6971deebee5bea097
+  application: ord.ocir.io/axn1bzjvniqc/liquiditygraph/inference@sha256:5a19a95ac5c74e16f3a5933a51cc3cbe2deb62cc3297751b3258ebec5cb3b91d
+  inference: ord.ocir.io/axn1bzjvniqc/liquiditygraph/inference@sha256:07a10e57bf7b097e764dd7231989f5e0de5a51137e5c7c72c101292f242c5323
+components:
+  kafka: true
+  flink: true
+  redis: true
+  materializer: true
+  inference: true
+  producer: false
+kafka:
+  dataSubdirectory: broker
+flink:
+  localCheckpoint: true
+  # The qualified image has not qualified the optional Prometheus reporter JAR.
+  prometheusReporter: false
+redis:
+  secretName: redis-server-config
+app:
+  materializerSecretName: redis-materializer-client
+  inferenceSecretName: redis-inference-client
+  modelSha256: 6645ded27616f1c71916c4ffb51a2f36def1b0e693c7b68f7947f99dba01f949
+  otelTracesEndpoint: http://oci-tempo.liquiditygraph.svc.cluster.local:4318/v1/traces
+  # One fresh coordinated simulation is supplied explicitly before activation.
+  simulation: ""
+  count: 5
