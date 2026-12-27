@@ -14,6 +14,16 @@ images:
     digest: sha256:301f882cecf327067e27bcb0057198772b91c9cdcb6d37d6971deebee5bea097
 patches:
   - target:
+      kind: ConfigMap
+      name: argocd-cm
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: argocd-cm
+      data:
+        cluster.inClusterEnabled: "false"
+  - target:
       kind: CustomResourceDefinition
       name: applicationsets.argoproj.io
     patch: |-
