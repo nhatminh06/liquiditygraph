@@ -20,6 +20,8 @@ At M5.4 acceptance, bounded checks found OKE Ready, all active Pods healthy,7 PV
 
 M5.5 demo/publication preparation uses the existing procedure below, accepted run evidence and explicit limitations. The migration branch may be reviewed; merge, release tagging, repository visibility changes and cloud retirement remain separate owner decisions. No full KFP or MinIO acceptance is claimed.
 
+Final release preparation (2026-12-27): merged `main` is `a4b2a3a1fcc0f23afbe33ee6ad8da9322be68ca9`; [post-merge CI](https://github.com/nhatminh06/liquiditygraph/actions/runs/52135744105) passed qualification, with image-release jobs skipped. A private unpublished `v1.0.0` GitHub draft uses the existing notes below and that exact target; no Git tag exists yet. Current release-preparation evidence, verified access commands, exact M5.6 inventory and archive/checksums are under ignored `.build/release-v1.0.0/`. Latest Usage API rollup: $9.850452 total / $2.709149 OKE, subject to reporting lag; Console credits need owner refresh. No publishing, compute stop or deletion was performed. Historical “merge not authorized” notes below describe the earlier preparation boundary; the owner subsequently merged it.
+
 ## Draft v1.0.0 release notes
 
 **LiquidityGraph v1.0.0 is a private educational portfolio release candidate.** It demonstrates deterministic synthetic streaming and bounded batch processing on OCI, DVC/MLflow/Hera training, private FastAPI/KServe serving, observability, best-effort Knative Eventing, immutable OCIR publication and manually approved Argo CD promotion.
