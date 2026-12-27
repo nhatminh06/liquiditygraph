@@ -90,3 +90,53 @@ def test_secret_staging_rejects_cross_simulation_config(tmp_path):
     with pytest.raises(ValueError, match="simulation"):
         deploy.stage_config(source, target, expected_simulation="r4trial")
     assert not target.exists()
+
+
+def test_release_build_requires_private_runner_exact_approval_and_opt_in_publication():
+    from pathlib import Path
+
+    import yaml
+
+    workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
+    job = workflow["jobs"]["approved-release-image"]
+    assert job["runs-on"] == [
+        "self-hosted",
+        "linux",
+        "x64",
+        "liquiditygraph-private-release",
+    ]
+    assert job["environment"] == "approved-release"
+    assert job["needs"] == ["qualify", "authorize-release"]
+    assert "github.actor == 'nhatminh06'" in job["if"]
+    assert "github.triggering_actor == 'nhatminh06'" in job["if"]
+    assert "github.run_attempt == 1" in job["if"]
+    assert "improvement/v1.0.1-mlflow-release" in job["if"]
+    assert "github.sha == inputs.approved_commit" in job["if"]
+    steps = job["steps"]
+    retrieve = next(
+        x
+        for x in steps
+        if x.get("name") == "Retrieve and verify approved private MLflow model"
+    )
+    assert "--approval .github/release-model-v1.0.1.json" in retrieve["run"]
+    assert "source_dir=" not in retrieve["run"]
+    publish = next(
+        x
+        for x in steps
+        if x.get("name") == "Publish immutable commit-tagged image to private OCIR"
+    )
+    assert "inputs.publish_image" in publish["if"]
+    check = next(x for x in steps if x.get("name") == "Check release inputs")
+    assert "APPROVED_PUBLICATION_COMMIT" in check["env"]["TRUSTED_PUBLICATION_COMMIT"]
+    assert 'test "$TRUSTED_PUBLICATION_COMMIT" = "$GITHUB_SHA"' in check["run"]
+    smoke = next(
+        x
+        for x in steps
+        if x.get("name") == "Verify release container prediction parity"
+    )
+    assert steps.index(smoke) < steps.index(publish)
+    assert "scripts.container_smoke" in smoke["run"]
+    assert (
+        "--resource memory=2g"
+        in next(x for x in steps if x.get("id") == "security-scan")["run"]
+    )

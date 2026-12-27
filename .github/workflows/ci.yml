@@ -4,6 +4,11 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      publish_image:
+        description: Publish only after separate owner publication approval; false is a build trial
+        type: boolean
+        default: false
+        required: false
       approved_commit:
         description: Full reviewed commit SHA, matching the APPROVED_RELEASE_COMMIT Environment variable
         required: false
@@ -11,7 +16,7 @@ on:
         description: Explicit approved immutable release model version
         required: false
       approved_model_name:
-        description: Approved registered model name
+        description: Explicit approved source model name in the private OKE registry
         required: false
 permissions:
   contents: read
@@ -78,14 +83,18 @@ jobs:
           uv run dvc status
       - run: make check
       - run: make notebooks
+        if: github.event_name != 'workflow_dispatch'
       - name: Retrieve exact qualification model and export locked runtime
+        if: github.event_name != 'workflow_dispatch'
         run: |
           mkdir -p .build
           uv export --only-group inference --format requirements-txt --output-file .build/requirements.txt
           uv run python -m liquiditygraph.bundle --registry artifacts/notebook-lifecycle/registry --name liquiditygraph-logistic --version 1 --output .build/model
       - name: Build isolated qualification image (never published)
+        if: github.event_name != 'workflow_dispatch'
         run: docker build --build-arg REVISION="$GITHUB_SHA" -t liquiditygraph-inference:ci .
       - name: Provision verified Trivy
+        if: github.event_name != 'workflow_dispatch'
         run: |
           curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 -o /tmp/trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
           echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  /tmp/trivy.tar.gz' | sha256sum -c -
@@ -93,10 +102,12 @@ jobs:
           tar -xzf /tmp/trivy.tar.gz -C "$RUNNER_TEMP/trivy-bin" trivy
           echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
       - name: Security gate
+        if: github.event_name != 'workflow_dispatch'
         run: |
           trivy image --format cyclonedx --output /tmp/liquiditygraph-sbom.json liquiditygraph-inference:ci
           trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 liquiditygraph-inference:ci
       - name: Hardened smoke test
+        if: github.event_name != 'workflow_dispatch'
         run: |
           docker run -d --name liquiditygraph-ci --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 1 --pids-limit 64 --tmpfs /tmp:rw,noexec,nosuid,size=32m -p 127.0.0.1:18085:8000 liquiditygraph-inference:ci
           trap 'docker stop liquiditygraph-ci; docker rm liquiditygraph-ci' EXIT
@@ -104,7 +115,7 @@ jobs:
           uv run python -m scripts.container_smoke
 
   authorize-release:
-    if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != '' && github.actor == 'nhatminh06' && github.triggering_actor == 'nhatminh06' && github.run_attempt == 1 && github.ref == 'refs/heads/feature/oke-migration' && github.sha == inputs.approved_commit && github.workflow_sha == inputs.approved_commit
+    if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != '' && github.actor == 'nhatminh06' && github.triggering_actor == 'nhatminh06' && github.run_attempt == 1 && github.ref == 'refs/heads/improvement/v1.0.1-mlflow-release' && github.sha == inputs.approved_commit && github.workflow_sha == inputs.approved_commit
     runs-on: ubuntu-latest
     environment: approved-release
     steps:
@@ -119,71 +130,64 @@ jobs:
           test "$GITHUB_ACTOR" = nhatminh06
           test "$GITHUB_TRIGGERING_ACTOR" = nhatminh06
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$GITHUB_REF" = refs/heads/feature/oke-migration
-          test "$GITHUB_WORKFLOW_REF" = nhatminh06/liquiditygraph/.github/workflows/ci.yml@refs/heads/feature/oke-migration
+          test "$GITHUB_REF" = refs/heads/improvement/v1.0.1-mlflow-release
+          test "$GITHUB_WORKFLOW_REF" = nhatminh06/liquiditygraph/.github/workflows/ci.yml@refs/heads/improvement/v1.0.1-mlflow-release
           [[ "$TRUSTED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           test "$APPROVED_COMMIT" = "$TRUSTED_COMMIT"
           test "$GITHUB_SHA" = "$TRUSTED_COMMIT"
           test "$GITHUB_WORKFLOW_SHA" = "$TRUSTED_COMMIT"
 
   approved-release-image:
-    if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != '' && github.actor == 'nhatminh06' && github.triggering_actor == 'nhatminh06' && github.run_attempt == 1 && github.ref == 'refs/heads/feature/oke-migration' && github.sha == inputs.approved_commit && github.workflow_sha == inputs.approved_commit
+    if: github.event_name == 'workflow_dispatch' && inputs.approved_model_version != '' && github.actor == 'nhatminh06' && github.triggering_actor == 'nhatminh06' && github.run_attempt == 1 && github.ref == 'refs/heads/improvement/v1.0.1-mlflow-release' && github.sha == inputs.approved_commit && github.workflow_sha == inputs.approved_commit
     needs: [qualify, authorize-release]
     environment: approved-release
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, liquiditygraph-private-release]
+    timeout-minutes: 30
     permissions:
       contents: read
     env:
       APPROVED_MODEL_NAME: ${{ inputs.approved_model_name }}
       APPROVED_MODEL_VERSION: ${{ inputs.approved_model_version }}
+      MLFLOW_RELEASE_TRACKING_URI: ${{ vars.MLFLOW_RELEASE_TRACKING_URI }}
       OCIR_HOST: ord.ocir.io
       OCIR_NAMESPACE: axn1bzjvniqc
       OCIR_REPOSITORY: liquiditygraph/inference
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9
         with:
           version: '0.13.0'
       - name: Check release inputs
+        env:
+          PUBLISH_IMAGE: ${{ inputs.publish_image }}
+          TRUSTED_PUBLICATION_COMMIT: ${{ vars.APPROVED_PUBLICATION_COMMIT }}
         run: |
+          set -euo pipefail
           test -n "$APPROVED_MODEL_NAME" && test -n "$APPROVED_MODEL_VERSION"
+          test -n "$MLFLOW_RELEASE_TRACKING_URI"
+          docker build --help | grep -- --resource
+          if [ "$PUBLISH_IMAGE" = true ]; then
+            test "$TRUSTED_PUBLICATION_COMMIT" = "$GITHUB_SHA"
+            uv run --locked python -c 'import json; assert json.load(open(".github/release-model-v1.0.1.json"))["authorization"] == "release"'
+          fi
           case "$APPROVED_MODEL_VERSION" in *[!0-9]*) exit 1;; esac
       - run: uv sync --locked
       - name: Export locked inference requirements
         run: |
-          uv export --only-group inference --format requirements-txt --output-file .build/requirements.txt
+          uv export --locked --only-group inference --format requirements-txt --output-file .build/requirements.txt
           test -s .build/requirements.txt
-      - name: Stage and verify commit-pinned model artifact
-        shell: bash
+      - name: Retrieve and verify approved private MLflow model
         run: |
-          set -euo pipefail
-          source_dir=artifacts/release/liquiditygraph-logistic-v1
-          mkdir -p .build/model
-          cp "$source_dir"/{model.pkl,metadata.json,bundle.json,release.json} .build/model/
-          uv run python - <<'PY'
-          import json, os
-          from pathlib import Path
-          from liquiditygraph.bundle import load_bundle
-          path = Path('.build/model')
-          payload, metadata, identity = load_bundle(path)
-          release = json.loads((path / 'release.json').read_text())
-          assert identity['model'] == 'liquiditygraph-logistic'
-          assert identity['model'] == os.environ['APPROVED_MODEL_NAME']
-          assert identity['version'] == os.environ['APPROVED_MODEL_VERSION']
-          assert identity['run_id'] == release['run_id']
-          assert release['registry_run_status'] == 'FINISHED'
-          assert release['registry_version_status'] == 'READY'
-          assert identity['sha256'] == release['model_sha256']
-          assert identity['sha256'] == release['previous_qualified_model_sha256']
-          assert identity['dataset']['sha256'] == release['dataset_sha256']
-          assert identity['dataset']['sha256'] == '2d1c0cdd47206a35cdddd19ddcc7412cae55e92f8e63410e081b17525b2f3b88'
-          assert release['validation_metrics']['rows'] == 1200
-          print(f"Verified model {identity['model']} version {identity['version']} from run {identity['run_id']}; SHA-256 {identity['sha256']}")
-          PY
+          uv run --locked python -m liquiditygraph.bundle \
+            --registry "$MLFLOW_RELEASE_TRACKING_URI" \
+            --name "$APPROVED_MODEL_NAME" --version "$APPROVED_MODEL_VERSION" \
+            --approval .github/release-model-v1.0.1.json --output .build/model
       - name: Build and scan the release image before publication
         id: security-scan
         run: |
-          docker build --platform linux/amd64 --build-arg REVISION="$GITHUB_SHA" -t liquiditygraph-inference:approved .
+          docker build --resource memory=2g --resource memory-swap=2g --resource cpu-quota=100000 --resource cpu-period=100000 --platform linux/amd64 --build-arg REVISION="$GITHUB_SHA" -t liquiditygraph-inference:approved .
           test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' liquiditygraph-inference:approved)" = linux/amd64
           curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 -o /tmp/trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
           echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  /tmp/trivy.tar.gz' | sha256sum -c -
@@ -191,6 +195,15 @@ jobs:
           tar -xzf /tmp/trivy.tar.gz -C "$RUNNER_TEMP/trivy-bin" trivy
           "$RUNNER_TEMP/trivy-bin/trivy" image --format cyclonedx --output "$RUNNER_TEMP/liquiditygraph-sbom.cdx.json" liquiditygraph-inference:approved
           "$RUNNER_TEMP/trivy-bin/trivy" image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --format json --output "$RUNNER_TEMP/liquiditygraph-trivy.json" liquiditygraph-inference:approved
+      - name: Verify release container prediction parity
+        env:
+          LG_SMOKE_APPROVAL: .github/release-model-v1.0.1.json
+        run: |
+          set -euo pipefail
+          name="liquiditygraph-release-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker run -d --name "$name" --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --memory-swap 1g --cpus 1 --pids-limit 64 --tmpfs /tmp:rw,noexec,nosuid,size=32m -p 127.0.0.1:18085:8000 liquiditygraph-inference:approved
+          trap 'docker stop "$name"; docker rm "$name"' EXIT
+          uv run --locked python -m scripts.container_smoke
       - name: Retain release SBOM and vulnerability report
         if: always() && steps.security-scan.outcome != 'skipped'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -202,6 +215,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
       - name: Publish immutable commit-tagged image to private OCIR
+        if: inputs.publish_image
         shell: bash
         env:
           OCIR_AUTH_USERNAME: ${{ secrets.OCIR_AUTH_USERNAME }}

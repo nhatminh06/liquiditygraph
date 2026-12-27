@@ -70,22 +70,30 @@ After separately authorized retirement, freeze artifact writes, export/verify al
 
 ```python
 import oci
+
 cfg = oci.config.from_file()
 iam = oci.identity.IdentityClient(cfg)
 users = oci.pagination.list_call_get_all_results(
-    iam.list_users, compartment_id=cfg["tenancy"],
+    iam.list_users,
+    compartment_id=cfg["tenancy"],
     name="liquiditygraph-mlflow-artifacts",
 ).data
 assert len(users) == 1, "Expected one dedicated MLflow user"
-keys = [k for k in iam.list_customer_secret_keys(user_id=users[0].id).data
-        if k.display_name == "mlflow-artifacts"]
+keys = [
+    k
+    for k in iam.list_customer_secret_keys(user_id=users[0].id).data
+    if k.display_name == "mlflow-artifacts"
+]
 assert len(keys) == 1, "Inspect missing or ambiguous key metadata"
 for key in keys:
     iam.delete_customer_secret_key(
-        user_id=users[0].id, customer_secret_key_id=key.id,
+        user_id=users[0].id,
+        customer_secret_key_id=key.id,
     )
-assert not any(k.display_name == "mlflow-artifacts"
-               for k in iam.list_customer_secret_keys(user_id=users[0].id).data)
+assert not any(
+    k.display_name == "mlflow-artifacts"
+    for k in iam.list_customer_secret_keys(user_id=users[0].id).data
+)
 print("Dedicated MLflow customer key revoked")
 ```
 
