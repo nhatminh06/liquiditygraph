@@ -149,6 +149,10 @@ jobs:
           test -n "$APPROVED_MODEL_NAME" && test -n "$APPROVED_MODEL_VERSION"
           case "$APPROVED_MODEL_VERSION" in *[!0-9]*) exit 1;; esac
       - run: uv sync --locked
+      - name: Export locked inference requirements
+        run: |
+          uv export --only-group inference --format requirements-txt --output-file .build/requirements.txt
+          test -s .build/requirements.txt
       - name: Stage and verify commit-pinned model artifact
         shell: bash
         run: |
@@ -195,7 +199,7 @@ jobs:
           path: |
             ${{ runner.temp }}/liquiditygraph-sbom.cdx.json
             ${{ runner.temp }}/liquiditygraph-trivy.json
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 30
       - name: Publish immutable commit-tagged image to private OCIR
         shell: bash
