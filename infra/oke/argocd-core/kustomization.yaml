@@ -23,6 +23,7 @@ patches:
         name: argocd-cm
       data:
         cluster.inClusterEnabled: "false"
+        resource.respectRBAC: "normal"
   - target:
       kind: CustomResourceDefinition
       name: applicationsets.argoproj.io
