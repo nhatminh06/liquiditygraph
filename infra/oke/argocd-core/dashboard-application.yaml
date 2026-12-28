@@ -1,0 +1,33 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: liquiditygraph-dashboard
+  namespace: argocd
+spec:
+  sourceRepos:
+  - ssh://git@ssh.github.com:443/nhatminh06/liquiditygraph.git
+  destinations:
+  - server: https://kubernetes.default.svc.cluster.local
+    namespace: liquiditygraph
+  namespaceResourceWhitelist:
+  - group: apps
+    kind: Deployment
+  - group: ''
+    kind: Service
+  - group: networking.k8s.io
+    kind: NetworkPolicy
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: liquiditygraph-dashboard
+  namespace: argocd
+spec:
+  project: liquiditygraph-dashboard
+  source:
+    repoURL: ssh://git@ssh.github.com:443/nhatminh06/liquiditygraph.git
+    targetRevision: ccdc203af840856106e555d8ad0affefad3e6701
+    path: charts/liquiditygraph-dashboard
+  destination:
+    server: https://kubernetes.default.svc.cluster.local
+    namespace: liquiditygraph

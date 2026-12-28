@@ -1,0 +1,4 @@
+apiVersion: v2
+name: liquiditygraph-dashboard
+version: 0.1.0
+description: Private LiquidityGraph risk workstation
