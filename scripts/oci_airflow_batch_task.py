@@ -4,6 +4,7 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
+from urllib.error import HTTPError
 
 ROOT = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 CTX = ssl.create_default_context(cafile=str(ROOT / "ca.crt"))
@@ -73,7 +74,20 @@ if sys.argv[1] == "spark":
         120,
     )
     job = json.loads(Path("/runner/spark-job.json").read_text())
-    api("/apis/batch/v1/namespaces/lg-batch/jobs", "POST", job)
+    try:
+        existing = api(
+            "/apis/batch/v1/namespaces/lg-batch/jobs/" + job["metadata"]["name"]
+        )
+    except HTTPError as exc:
+        if exc.code != 404:
+            raise
+        api("/apis/batch/v1/namespaces/lg-batch/jobs", "POST", job)
+    else:
+        assert existing["status"].get("succeeded") == 1
+        assert (
+            existing["spec"]["template"]["spec"]["containers"][0]["image"]
+            == job["spec"]["template"]["spec"]["containers"][0]["image"]
+        ), "existing Spark image differs from approved image"
 
     def done():
         status = api(
@@ -84,7 +98,7 @@ if sys.argv[1] == "spark":
         return status.get("succeeded", 0) == 1
 
     wait(done)
-    actual = json.loads(Path("/data/delta-airflow-result.json").read_text())[
+    actual = json.loads(Path("/data/mii1-minio-pilot-result.json").read_text())[
         "delta_readback"
     ]
     expected = json.loads(Path("/runner/reference.json").read_text())
@@ -108,13 +122,17 @@ else:
 
     wait(ready, 240)
     sql(
-        "CREATE SCHEMA IF NOT EXISTS delta.batch WITH (location='local:///tmp/warehouse')"
+        "CREATE SCHEMA IF NOT EXISTS delta.batch WITH "
+        "(location='s3://liquiditygraph/delta/')"
     )
     sql(
-        "CALL delta.system.register_table(schema_name => 'batch', table_name => 'airflow', table_location => 'local:///data/delta-airflow')"
+        "CALL delta.system.register_table(schema_name => 'batch', "
+        "table_name => 'mii1_minio_pilot', "
+        "table_location => 's3://liquiditygraph/delta/mii1-minio-pilot')"
     )
     result = sql(
-        "SELECT count(*),count(DISTINCT event_id),sum(amount) FROM delta.batch.airflow"
+        "SELECT count(*),count(DISTINCT event_id),sum(amount) "
+        "FROM delta.batch.mii1_minio_pilot"
     )
     expected = json.loads(Path("/runner/reference.json").read_text())
     assert result == [

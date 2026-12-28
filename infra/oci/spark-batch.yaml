@@ -7,6 +7,9 @@ spec:
   backoffLimit: 0
   activeDeadlineSeconds: 900
   template:
+    metadata:
+      labels:
+        app: spark-batch
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
