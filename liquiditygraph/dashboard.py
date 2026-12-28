@@ -62,16 +62,18 @@ def analytics(kind, table, start, end):
         f"FROM (SELECT event_id,CAST(from_iso8601_timestamp(timestamp) AT TIME ZONE 'UTC' AS TIMESTAMP(6)) AS timestamp,sender,receiver,amount,outcome FROM {table} WHERE event_id BETWEEN 'event-000000000000' AND 'event-000000009999')",
     )
     endpoint = urlsplit(os.environ.get("LG_DASHBOARD_TRINO", "http://127.0.0.1:18086"))
-    connection = trino.dbapi.connect(
-        host=endpoint.hostname,
-        port=endpoint.port or 8080,
-        user="liquiditygraph-dashboard",
-        http_scheme=endpoint.scheme,
-        request_timeout=10,
-        max_attempts=1,
-    )
-    cursor = connection.cursor()
+    connection = None
+    cursor = None
     try:
+        connection = trino.dbapi.connect(
+            host=endpoint.hostname,
+            port=endpoint.port or 8080,
+            user="liquiditygraph-dashboard",
+            http_scheme=endpoint.scheme,
+            request_timeout=20,
+            max_attempts=1,
+        )
+        cursor = connection.cursor()
         cursor.execute("SET SESSION query_max_run_time = '15s'")
         cursor.execute(sql + " LIMIT 200", parameters)
         return [
@@ -79,14 +81,19 @@ def analytics(kind, table, start, end):
             for row in cursor.fetchall()
         ]
     except Exception as exc:
-        with suppress(Exception):
-            cursor.cancel()
+        if cursor is not None:
+            with suppress(Exception):
+                cursor.cancel()
         raise ServiceError(
-            "Read-only analytics are unavailable. Check Trino and table registration."
+            "The read-only Trino query timed out or failed. Check Trino and table registration, or narrow the time window."
         ) from exc
     finally:
-        cursor.close()
-        connection.close()
+        if cursor is not None:
+            with suppress(Exception):
+                cursor.close()
+        if connection is not None:
+            with suppress(Exception):
+                connection.close()
 
 
 def main():
@@ -343,11 +350,13 @@ def main():
         )
         if st.button("Run bounded query", type="primary"):
             try:
-                rows = analytics(kind, table, start, end)
-                st.dataframe(rows, hide_index=True, width="stretch")
-                if not rows:
+                with st.spinner("Running bounded Trino query…"):
+                    rows = analytics(kind, table, start, end)
+                if rows:
+                    st.dataframe(rows, hide_index=True, width="stretch")
+                else:
                     st.info("No transactions in this time window.")
-                elif kind == "flows":
+                if rows and kind == "flows":
                     frame = pd.DataFrame(rows).set_index("institution_id")[
                         ["incoming", "outgoing"]
                     ]

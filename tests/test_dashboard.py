@@ -125,3 +125,174 @@ def test_cloud_chart_requires_digest_and_preserves_resource_bounds():
         == "ClusterIP"
     )
     assert all(v.get("emptyDir") for v in pod["volumes"])
+
+
+def test_data_explorer_passes_selected_analysis_and_window_to_trino(monkeypatch):
+    import trino
+
+    calls = {}
+
+    class Cursor:
+        description = (("institution_id",), ("net_flow",))
+
+        def execute(self, sql, parameters=None):
+            calls.setdefault("executions", []).append((sql, parameters))
+
+        def fetchall(self):
+            return [("institution-000", 42)]
+
+        def close(self):
+            pass
+
+        def cancel(self):
+            pass
+
+    class Connection:
+        def cursor(self):
+            return Cursor()
+
+        def close(self):
+            pass
+
+    def connect(**kwargs):
+        calls["connection"] = kwargs
+        return Connection()
+
+    monkeypatch.setattr(trino.dbapi, "connect", connect)
+    rows = dashboard.analytics(
+        "stress",
+        "delta.batch.mii2_minio_pilot_68969bf7",
+        "2026-02-01T00:00:00+00:00",
+        "2026-03-01T00:00:00+00:00",
+    )
+
+    assert rows == [{"institution_id": "institution-000", "net_flow": 42}]
+    sql, parameters = calls["executions"][1]
+    assert "SUM(rejected)/COUNT(*)" in sql
+    assert parameters == (
+        "2026-02-01T00:00:00+00:00",
+        "2026-03-01T00:00:00+00:00",
+    )
+
+
+def test_data_explorer_connection_failure_is_a_safe_service_error(monkeypatch):
+    import trino
+
+    def fail_connect(**kwargs):
+        raise OSError("private endpoint detail")
+
+    monkeypatch.setattr(trino.dbapi, "connect", fail_connect)
+    with pytest.raises(dashboard.ServiceError, match="timed out or failed") as error:
+        dashboard.analytics(
+            "flows",
+            "delta.batch.mii2_minio_pilot_68969bf7",
+            "2026-01-01T00:00:00+00:00",
+            "2027-01-01T00:00:00+00:00",
+        )
+    assert "private endpoint detail" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("rows", "message"),
+    [
+        ([], "No transactions in this time window."),
+        (
+            [
+                {
+                    "institution_id": "institution-000",
+                    "incoming": 100,
+                    "outgoing": 58,
+                    "net_flow": 42,
+                    "transaction_count": 4,
+                    "rejected_count": 0,
+                }
+            ],
+            None,
+        ),
+    ],
+)
+def test_data_explorer_renders_results_or_explicit_empty_state(
+    monkeypatch, rows, message
+):
+    from streamlit.testing.v1 import AppTest
+
+    calls = []
+    monkeypatch.setattr(
+        dashboard, "analytics", lambda *args: calls.append(args) or rows
+    )
+    app = AppTest.from_string("from liquiditygraph.dashboard import main; main()").run()
+    app.radio[0].set_value("Data Explorer").run()
+    app.button[0].click().run()
+
+    assert not app.exception
+    assert calls == [
+        (
+            "flows",
+            "delta.batch.mii2_minio_pilot_68969bf7",
+            "2026-01-01T00:00:00+00:00",
+            "2027-01-01T00:00:00+00:00",
+        )
+    ]
+    if message:
+        assert any(message == element.value for element in app.info)
+    else:
+        assert app.dataframe
+
+
+def test_data_explorer_renders_service_failure(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    def unavailable(*args):
+        raise dashboard.ServiceError("Trino query timed out or failed.")
+
+    monkeypatch.setattr(dashboard, "analytics", unavailable)
+    app = AppTest.from_string("from liquiditygraph.dashboard import main; main()").run()
+    app.radio[0].set_value("Data Explorer").run()
+    app.button[0].click().run()
+
+    assert not app.exception
+    assert any("timed out or failed" in item.value for item in app.warning)
+
+
+@pytest.mark.parametrize(
+    ("kind", "rows"),
+    [
+        (
+            "flows",
+            [
+                {
+                    "institution_id": "institution-000",
+                    "incoming": 100,
+                    "outgoing": 58,
+                    "net_flow": 42,
+                    "transaction_count": 4,
+                    "rejected_count": 0,
+                }
+            ],
+        ),
+        ("counterparties", [{"sender": "institution-000", "settled_cents": 17}]),
+        ("concentration", [{"institution_id": "institution-000", "hhi": 0.2}]),
+        ("stress", [{"institution_id": "institution-000", "rejected_ratio": 0.0}]),
+    ],
+)
+def test_data_explorer_submits_each_analysis_and_timestamp_window(
+    monkeypatch, kind, rows
+):
+    from streamlit.testing.v1 import AppTest
+
+    submitted = []
+    monkeypatch.setattr(
+        dashboard, "analytics", lambda *args: submitted.append(args) or rows
+    )
+    app = AppTest.from_string("from liquiditygraph.dashboard import main; main()")
+    app.run()
+    app.radio[0].set_value("Data Explorer").run()
+    app.selectbox[0].set_value(kind).run()
+    start, end = "2026-02-01T00:00:00+00:00", "2026-03-01T00:00:00+00:00"
+    app.text_input[0].set_value(start).run()
+    app.text_input[1].set_value(end).run()
+    app.button[0].click().run()
+
+    assert not app.exception
+    assert submitted == [(kind, "delta.batch.mii2_minio_pilot_68969bf7", start, end)]
+    assert app.dataframe
