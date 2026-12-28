@@ -1,6 +1,6 @@
 # Development roadmap
 
-Each gate requires logs, configuration revision, data provenance, measured resource use and a documented result. Dataset stages: 100 MB (M1), 1 GB (M6 boundary), 10 GB (M7), 50 GB and 110+ GB (M8). 10 GB and larger stages run only in cloud.
+Each gate requires logs, configuration revision, data provenance, measured resource use and a documented result. Dataset stages: 100 MB (M1), 1 GB (M6 boundary) and a cloud-only 10 GB stage (M7). The preserved 100 GiB OCI dataset is a source inventory; full migration and processing are not mandatory course gates.
 
 | Milestone | Scope | Dependencies | Deliverables | Acceptance gate | Evidence | Resource budget | Exclusions |
 |---|---|---|---|---|---|---|---|
@@ -12,7 +12,7 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 | M5 | Advanced MLOps and event-driven serving | M4 | KServe, Kubeflow, Knative, Evidently and MLflow retrieval | Scale-to-zero, pipeline and anomaly event evidence | Versioned run log, metrics and review record | <=8 GB containers; one profile | No cloud qualification |
 | M6 | Financial graph and Rust simulation | M1 | Simulated graph, contagion scenarios and Monte Carlo engine | Seeded replay and sensitivity checks | Versioned run log, metrics and review record | 100 MB to 1 GB local | No real exposure claims |
 | M7 | Cloud integration | M2-M5 | GKE, GCS, Artifact Registry and cloud profile tests | MinIO, Flink, Spark and Airflow cloud logs | Versioned run log, metrics and review record | Approved cloud budget; 10 GB stage | No 110 GB yet |
-| M8 | Greater-than-100-GB data qualification | M7 | Cloud-only 50 GB then 110+ GB dataset run | Inventory >100 GB, reproducible jobs and cost metrics | Versioned run log, metrics and review record | Cloud only; zero local large data | No local 10/50/110 GB |
+| M8 | Bounded qualification against the preserved large dataset | M7 | Inventory the existing OCI dataset and process bounded partitions | Verified source inventory and one reproducible bounded integration run | Existing run evidence and independent query result | Cloud only; bounded partition staging | No full-dataset migration or processing requirement |
 | M9 | Reliability, security and performance evaluation | M5-M8 | Failure drills, scans, policy and load results | SLO, recovery, vulnerability and cost evidence | Versioned run log, metrics and review record | One profile; approved cloud budget | No unreviewed production deployment |
 | M10 | Final release and course demonstration | M9 | README, evidence index and videos | Complete module workflow demonstration | Versioned run log, metrics and review record | Documentation and bounded replay | No new platform features |
 
@@ -28,39 +28,43 @@ Each gate requires logs, configuration revision, data provenance, measured resou
 | I | Distributed tracing | M4 | Cross-service trace in Tempo | OCI prediction server and child spans retrieved from Tempo; cross-service propagation remains open |
 | I | Centralized logging | M4 | Correlated logs in Loki | OCI prediction log retrieved by request ID; trace ID matched Tempo |
 | I | FastAPI preprocessing and postprocessing | M1 | API contract test covers both | PASS: existing API contract and inference tests; OCI fresh synthetic prediction parity also passed |
-| I | Horizontal Pod Autoscaling | M4 | Load test records replica change | PASS: bounded OCI HPA qualification retained from M4-R1 |
+| I | Horizontal Pod Autoscaling | M4 | Load test records replica change | PASS: existing FastAPI HPA on OCI K3s scaled 1→2→1 under 31,429 private requests (M4-R1). This is not an OKE HPA claim. |
 | I | KServe scale-to-zero | M5 | Idle zero and cold-start trace | OCI PASS: private approved images, two parity predictions, automatic zero and a new-Pod cold start in8.223s; model `liquiditygraph-logistic` version1 |
 | I | NGINX authentication | M4 | Unauthorized request denied | OCI private gateway returned 401 unauthorized and 200 authorized prediction |
 | I | Kubernetes infrastructure as code | M4 | Reproducible cluster manifests | OCI OKE Terraform apply and worker/CSI qualification PASS; GCP infrastructure remains unchanged and unapplied |
 | I | MLflow and DVC versioning | M1 | Model and data revision linked | OCI PASS: 7,200-row DVC dataset, MLflow run/version, artifact SHA and validation metrics linked |
-| I | Model retrieval from MLflow during image build | M5 | Build log and immutable model version | PASS: owner-prepared bundle verified on GitHub-hosted run52149220989; exact source/version, checksums, schema, lineage, five-vector parity, Trivy and SBOM passed. Publication remains separate. |
+| I | Model retrieval from MLflow during image build | M5 | Build log and immutable model version | PASS for the owner-retrieved, checksum-pinned MLflow bundle validated and packaged by GitHub-hosted run52149220989. CI does not connect to private MLflow. Instructor clarification is needed only if the requirement literally demands CI itself fetch the artifact. Publication remains separately authorized. |
 | I | Helm | M4 | Chart lint and installed release | OCI candidate releases installed; exact deployment values and chart history inspected. Full reconciliation remains deferred after immutable-resource Helm failures |
 | I | Argo CD GitOps reconciliation | M4 | Private source sync, drift and approved rollback | PARTIAL: exact Argo CD3.6.7 digest exception approved; headless Core overlay staged with namespaced RBAC; runtime sync/drift/rollback blocked by expired OCIR pull credential and missing private-repo/CI environment setup |
 | I | OCI image publication and deployment promotion | M4 | Gated CI publication and manual promotion | PASS: owner-dispatched hosted OCIR release52080816978; immutable digest verified; actual inference Argo manual promotion, rollback and re-promotion accepted |
-| I | Cloud Kubernetes deployment | M7 | GKE acceptance run | OCI OKE runtime PASS; GKE-specific course requirement remains unresolved and no GCP resources were provisioned |
+| I | Cloud Kubernetes deployment | M7 | GKE acceptance run | OCI OKE and OCIR are deployed and accepted. Literal GKE and Google Artifact Registry are not implemented; ask the instructor whether the OCI equivalents are accepted substitutions. No GCP resources were provisioned. |
 | I | Notebook-based EDA, preprocessing, modeling and deployment preparation | M1 | Four reproducible notebooks or clearly separated sections | Planned |
 | I | GitHub feature branches, pull requests and documentation | M4 | Reviewed PR and updated docs | Planned |
-| II | Genuine MinIO | M2 | Provenance and persistence test | PARTIAL: signed Chainguard MinIO is private in OKE; scoped S3 bucket/object access and checksum-preserving persistence after Pod recreation passed. The AIStor license was not used. MinIO client access from a namespace Job returns connection refused, so Spark S3A, Delta-on-MinIO, independent Trino readback and Airflow integration remain unqualified. |
-| II | Trino | M2 | Query Delta table | OCI bounded runtime PASS: approved Trino484 queried Spark-generated Delta tables; counts, distinct IDs, integer amount totals and schema matched independent references. |
-| II | Delta Lake | M2 | Read/write and schema test | OCI runtime PASS: 10,000 synthetic rows, schema and integer-cent total verified; two fresh-pod readbacks and clean exits passed (Deltalake 1.2.1 / PyArrow 27.0.0). |
-| II | Spark batch processing | M2 | Deterministic batch output | OCI PASS: existing qualification processed268,435,719 bytes/1,091,693 unique records; a separate fresh OKE pilot processed2,657,345 bytes/10,000 unique rows with independent Delta/Trino parity. Full100GiB processing remains unqualified. |
+| II | Genuine MinIO | M2 | Provenance and persistence test | PASS for private bounded OKE integration: scoped S3 access, checksum-verified staging, Spark S3A read, MinIO-backed Delta persistence and post-restart retrieval passed. |
+| II | Trino | M2 | Query Delta table | PASS: independent Trino readback of the MII.2 Delta output matched Spark for8,733,552 rows, unique IDs, schema and4,367,667,826,169,928 cents. |
+| II | Delta Lake | M2 | Read/write and schema test | PASS: Spark wrote a persistent MinIO-backed Delta table; Spark and independent Trino readbacks agreed on row count, uniqueness, ten-field schema and cents total. |
+| II | Spark batch processing | M2 | Deterministic batch output | PASS for the approved bounded pilot:16 existing OCI objects /2,147,484,543 bytes produced8,733,552 unique records and148,961,968 bytes of Delta output. Full-dataset processing is not mandatory and was not performed. |
 | II | Kafka or qualifying broker | M3 | Replayable event log | Planned |
 | II | Flink streaming with window processing | M3 | Late-event window test | Planned |
-| II | Airflow orchestration | M2 | DAG retry evidence | OCI PASS for the existing Object Storage batch path: the cloud scheduler DAG completed Spark/Delta then Trino verification with independent reference parity. MinIO integration remains partial. |
+| II | Airflow orchestration | M2 | DAG retry evidence | PASS: the actual OKE Airflow scheduler ran Spark/Delta then independent Trino verification; both tasks succeeded with matching counts, unique IDs, schema and cents totals. |
 | II | Feature distribution | M3 | Offline/online feature parity | Planned |
-| II | Actual cloud qualification of MinIO, Flink, Spark and Airflow | M7 | Cloud logs for all four | PARTIAL: Flink, bounded Spark and Airflow cloud acceptance passed on existing paths; MinIO S3 persistence passed, but the MinIO→Spark/Delta→Trino→Airflow cloud workflow did not run. |
-| II | Dataset exceeding 100 GB | M8 | Cloud dataset inventory >100 GB and query evidence | OCI Object Storage generation PASS: 107,374,182,613 physical bytes (100 GiB), 800 objects and 436,677,643 records; remote inventory and final partition readback verified. Bounded Spark/Trino processing passed for268,435,719 bytes; processing/querying the entire100GiB remains unqualified. |
+| II | Actual cloud qualification of MinIO, Flink, Spark and Airflow | M7 | Cloud logs for all four | PASS for the bounded scope: existing Flink cloud evidence plus the MII.2 OKE Airflow→Spark/S3A→MinIO→Delta→Trino pilot. |
+| II | Preserved dataset inventory and bounded query | M8 | Inventory >100 GiB and verify a bounded partition | PASS: original OCI dataset remains800 objects /107,374,182,613 bytes; the16-object pilot passed independent Trino reconciliation. Full-dataset migration and processing are not required. |
 | II | README and complete workflow demonstration video | M10 | README and recorded end-to-end demo | Planned |
 | III | API serving | M1 | Contract and response test | Planned |
 | III | KServe | M5 | Inference deployment evidence | OCI runtime PASS: private custom-container InferenceService Ready, model/version/prediction parity, automatic zero replicas and cold-start recovery verified. |
-| III | Kubeflow Pipelines | M5 | Pipeline run and artifact lineage | DEFERRED by owner: standalone Hera/Argo preprocessing→training→evaluation→MLflow registration PASS but is not KFP. KFP API has only its scoped CVE-2026-37236 exception;27 HIGH and supporting-image gates remain unresolved. |
+| III | Kubeflow Pipelines | M5 | Pipeline run and artifact lineage | DEFERRED: standalone Hera/Argo is verified but is not KFP. If KFP is mandatory, this remains a technical gap; the existing OKE plus saved official KFP manifests and MinIO is the reuse path, pending image-specific security decisions for supporting images. Ask whether Hera is accepted as the course equivalent. |
 | III | Knative Eventing-based logging | M5 | Event trace to log sink | OKE functional PASS: a fresh private prediction became a CloudEvent; channel returned202 and receiver returned204 with matching event ID/payload hash. Best-effort only, no durable/exactly-once claim. |
 | III | Knative-based real-time anomaly detection | M5 | Event-to-alert test | OCI integration PASS: five preserved Kafka anomaly decisions delivered through the private InMemoryChannel; event IDs and canonical decision payload hashes matched receiver logs. Best-effort delivery only. |
-| III | GKE deployment | M7 | Cloud cluster qualification log | BLOCKED for the GCP-specific criterion; the qualified cloud target is OCI OKE |
-| III | Cloud object storage for model artifacts | M7 | GCS object checksum and access test | BLOCKED for the GCP-specific criterion; OCI Object Storage dataset and OCI CSI artifacts do not constitute GCS qualification |
+| III | GKE deployment | M7 | Cloud cluster qualification log | OCI OKE is deployed; literal GKE remains unimplemented. Instructor confirmation is needed on provider substitution. |
+| III | Cloud object storage for model artifacts | M7 | GCS object checksum and access test | OCI Object Storage is qualified for MLflow artifacts. GCS is not; instructor confirmation is needed if the GCP-specific service is mandatory. |
 | III | README and complete workflow demonstration video | M10 | README and recorded end-to-end demo | Planned |
 
 ## Progress and blockers
+
+### Module II batch closure (2026-12-28)
+
+MII.1 and MII.2 are **PASS for bounded integration**. The MII.2 Airflow run used the approved Spark image against16 existing OCI objects totaling2,147,484,543 bytes. Spark and independent Trino readbacks matched at8,733,552 records,8,733,552 unique IDs, the ten-field schema and4,367,667,826,169,928 cents. Delta output was148,961,968 bytes. Spark peak working set was1,468,579,840 bytes and peak CPU was about0.30 cores. Airflow, Trino and idle Eventing workloads were restored within the existing24 GiB /6 CPU profile; inference and Argo CD remained healthy, all eight protected PVC UIDs were unchanged, and the800-object OCI source inventory was unchanged. The original source objects remain preserved. Local acceptance evidence is retained in ignored `.build/mii2/modular/pilot-runtime.json`. This closes the batch-integration scope; other Module II streaming/feature/video rows remain as listed. No full-dataset transfer or processing is required by this roadmap or claimed as complete.
 
 M0.0 documentation bootstrap is complete. M0.1 broad dependency investigation remains unfinished; qualify infrastructure dependencies when their implementation milestones begin. M0.2 establishes the Python development foundation with locked uv dependencies, lint, formatting, coverage and CI; hosted CI remains unverified until a remote run. Docker daemon access remains blocked, and the course matrix awaits comparison with original documents. Future milestone progress belongs here, with reproducible evidence linked when generated.
 

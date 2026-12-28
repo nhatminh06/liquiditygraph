@@ -58,5 +58,44 @@ for artifact in ("derby", "derbyshared", "derbytools", "derbyclient", "derbynet"
 fetch("io.delta", "delta-spark_2.13", "4.3.0")
 fetch("io.delta", "delta-storage", "4.3.0")
 fetch("org.apache.hadoop", "hadoop-aws", "3.4.2")
-fetch("software.amazon.awssdk", "bundle", "2.29.52")
+# Keep the SDK version Hadoop was built against; the full bundle shades vulnerable Netty.
+AWS_SDK_MODULES = (
+    "annotations",
+    "apache-client",
+    "arns",
+    "auth",
+    "aws-core",
+    "aws-json-protocol",
+    "aws-query-protocol",
+    "aws-xml-protocol",
+    "checksums",
+    "checksums-spi",
+    "crt-core",
+    "endpoints-spi",
+    "http-auth",
+    "http-auth-aws",
+    "http-auth-aws-eventstream",
+    "http-auth-spi",
+    "http-client-spi",
+    "identity-spi",
+    "json-utils",
+    "kms",
+    "metrics-spi",
+    "netty-nio-client",
+    "profiles",
+    "protocol-core",
+    "regions",
+    "retries",
+    "retries-spi",
+    "s3",
+    "s3-transfer-manager",
+    "sdk-core",
+    "sts",
+    "third-party-jackson-core",
+    "utils",
+)
+for artifact in AWS_SDK_MODULES:
+    fetch("software.amazon.awssdk", artifact, "2.29.52")
+fetch("software.amazon.eventstream", "eventstream", "1.0.1")
+fetch("org.reactivestreams", "reactive-streams", "1.0.4")
 print("Patched runtime jars verified against Maven SHA-512")

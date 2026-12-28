@@ -136,3 +136,40 @@ def test_oke_batch_reuses_dag_with_private_images_and_shared_csi():
             v.get("persistentVolumeClaim", {}).get("claimName") == "oke-batch-data"
             for v in pod["volumes"]
         )
+
+
+def test_s3a_runtime_uses_matching_modular_sdk_without_vulnerable_bundle(tmp_path):
+    import ast
+
+    tree = ast.parse(Path("infra/oci/spark_runtime_patch.py").read_text())
+    # Exercise dependency selection without network access or runtime JAR mutations.
+    tree.body = [
+        node
+        for node in tree.body
+        if not (isinstance(node, ast.FunctionDef) and node.name == "fetch")
+        and not (
+            isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "root" for t in node.targets)
+        )
+    ]
+    requested = []
+    exec(  # noqa: S102 - execute only the trusted repository dependency selector
+        compile(tree, "spark_runtime_patch.py", "exec"),
+        {"root": tmp_path, "fetch": lambda *args: requested.append(args)},
+    )
+    assert ("org.apache.hadoop", "hadoop-aws", "3.4.2") in requested
+    sdk = {
+        name: version
+        for group, name, version in requested
+        if group == "software.amazon.awssdk"
+    }
+    assert {
+        "s3",
+        "sts",
+        "kms",
+        "s3-transfer-manager",
+        "apache-client",
+        "netty-nio-client",
+    } <= sdk.keys()
+    assert set(sdk.values()) == {"2.29.52"}
+    assert "bundle" not in sdk and "cloudfront" not in sdk
