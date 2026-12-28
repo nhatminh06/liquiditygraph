@@ -90,3 +90,36 @@ def test_connected_sections_render_predictions_and_analytics(monkeypatch):
     app.radio[0].set_value("Data Explorer").run()
     app.button[0].click().run()
     assert not app.exception
+
+
+def test_cloud_chart_requires_digest_and_preserves_resource_bounds():
+    import subprocess
+
+    import yaml
+
+    base = ["helm", "template", "dashboard", "charts/liquiditygraph-dashboard"]
+    refused = subprocess.run(base, capture_output=True, text=True, check=False)
+    assert refused.returncode != 0
+    rendered = subprocess.run(
+        base + ["--set", "image.digest=sha256:" + "a" * 64],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    documents = list(yaml.safe_load_all(rendered.stdout))
+    deployment = next(x for x in documents if x["kind"] == "Deployment")
+    pod = deployment["spec"]["template"]["spec"]
+    assert deployment["spec"]["strategy"]["type"] == "Recreate"
+    assert pod["automountServiceAccountToken"] is False
+    container = pod["containers"][0]
+    assert container["resources"] == {
+        "requests": {"cpu": "100m", "memory": "256Mi"},
+        "limits": {"cpu": "500m", "memory": "512Mi"},
+    }
+    assert container["securityContext"]["readOnlyRootFilesystem"] is True
+    assert not any(x["kind"] in ("PersistentVolumeClaim", "Ingress") for x in documents)
+    assert (
+        next(x for x in documents if x["kind"] == "Service")["spec"]["type"]
+        == "ClusterIP"
+    )
+    assert all(v.get("emptyDir") for v in pod["volumes"])

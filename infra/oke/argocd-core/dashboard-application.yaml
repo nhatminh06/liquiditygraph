@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: {name: liquiditygraph-dashboard, namespace: argocd}
+spec:
+  sourceRepos: ["ssh://git@ssh.github.com:443/nhatminh06/liquiditygraph.git"]
+  destinations:
+    - {server: "https://kubernetes.default.svc.cluster.local", namespace: liquiditygraph}
+    - {server: "https://kubernetes.default.svc.cluster.local", namespace: lg-batch}
+    - {server: "https://kubernetes.default.svc.cluster.local", namespace: lg-registry}
+  namespaceResourceWhitelist:
+    - {group: apps, kind: Deployment}
+    - {group: "", kind: Service}
+    - {group: networking.k8s.io, kind: NetworkPolicy}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: liquiditygraph-dashboard, namespace: argocd}
+spec:
+  project: liquiditygraph-dashboard
+  source:
+    repoURL: ssh://git@ssh.github.com:443/nhatminh06/liquiditygraph.git
+    # Set to the reviewed deployment commit before manual synchronization.
+    targetRevision: feature/cloud-dashboard
+    path: charts/liquiditygraph-dashboard
+  destination:
+    server: https://kubernetes.default.svc.cluster.local
+    namespace: liquiditygraph

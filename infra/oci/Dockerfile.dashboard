@@ -1,0 +1,18 @@
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:f3f22dd33a836ed631db7bfa616c386e4b39c4763120b24ced9179f1720e2505 AS dependencies
+WORKDIR /app
+RUN apk add --no-cache 'python-3.14=3.14.11_git20261223-r0' 'py3.14-pip=26.3.1-r0' && python3.14 -m venv /app/venv
+COPY requirements.txt .
+RUN /app/venv/bin/pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements.txt && /app/venv/bin/pip uninstall -y pip
+
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:f3f22dd33a836ed631db7bfa616c386e4b39c4763120b24ced9179f1720e2505
+WORKDIR /app
+RUN apk add --no-cache 'python-3.14=3.14.11_git20261223-r0'
+COPY --from=dependencies /app/venv /app/venv
+COPY liquiditygraph /app/liquiditygraph
+COPY .streamlit /app/.streamlit
+COPY .github /app/.github
+COPY artifacts /app/artifacts
+ENV PATH="/app/venv/bin:$PATH" HOME=/tmp PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+USER 10001:10001
+EXPOSE 8501
+ENTRYPOINT ["/app/venv/bin/python", "-m", "streamlit", "run", "liquiditygraph/dashboard.py", "--server.address=0.0.0.0", "--server.port=8501"]
