@@ -10,7 +10,7 @@ Public financial observations, deterministic synthetic transactions, and simulat
 
 <sub>[Editable Draw.io source](docs/architecture/liquiditygraph.drawio) · Technology marks are shown for identification. The [Simple Icons license](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md) and [trademark disclaimer](https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md) apply; individual brand rights remain with their owners.</sub>
 
-The system runs bounded workload profiles rather than every workload at once. The stored 100 GiB dataset has not been processed in full. A 10,000-record Airflow → Spark/S3A → MinIO Delta → Trino trial passed; full-dataset processing remains deferred.
+The system runs bounded workload profiles rather than every workload at once. The stored 100 GiB dataset has not been processed in full. A 10,000-record Airflow → Spark/S3A → MinIO Delta → Trino trial passed; full-dataset processing is outside project scope.
 
 ## Key features
 
@@ -37,6 +37,7 @@ The system runs bounded workload profiles rather than every workload at once. Th
 - OKE runs the approved image digest `sha256:2a129583be84a34e5dd0315ccdd1823a8cb8d745f7c4a869b0de045789b96978`; Argo CD is Synced/Healthy and inference is Ready.
 - A bounded Spark/Delta/Trino qualification matched an independent reference for 1,091,693 records. A separate OKE pilot verified 10,000 records. Neither represents full-dataset processing.
 - The private Object Storage dataset inventory is 800 objects, 107,374,182,613 bytes, and 436,677,643 generated records. Inventory and sample readback passed.
+- The MII.2 pilot processed 16 OCI objects (2 GiB). Spark and Trino matched on 8,733,552 unique records and 4,367,667,826,169,928 cents.
 - MinIO object checks and Airflow → Spark/S3A → Delta → Trino passed: 10,000 unique records and 503,736 cents matched an independent query.
 - Native regression: 250 tests passed, 7 skipped, 86.24% Python coverage. Focused Module II tests passed 5/5; sandbox socket restrictions require native execution for API tests.
 
@@ -85,7 +86,7 @@ docs/                 Architecture decisions and course roadmap
 
 ## Limitations and license
 
-This is an educational platform, not a production financial risk service. Synthetic labels and predictions do not establish real-world model validity. Full Kubeflow Pipelines and GCP-specific requirements remain unresolved. The complete 100 GiB dataset has not been processed; Trino catalog durability and some course requirements remain partial or deferred. Spark image security qualification is unresolved: scanned config `ce04adef…` differs from recorded `8b0f1f91…`, and High findings were recorded as 65 versus 68. No qualified Spark image is distributed with this release. Development-only vulnerability exceptions and private infrastructure require operator review before any broader use.
+This is an educational platform, not a production financial risk service. Synthetic labels and predictions do not establish real-world model validity. OCI is the selected cloud provider. KFP runtime is blocked pending image approvals. The complete 100 GiB dataset has not been processed; Trino catalog durability and some course requirements remain partial or deferred. The earlier MII.1 Spark image has unresolved security evidence: scanned config `ce04adef…` differs from recorded `8b0f1f91…`, and High findings were recorded as 65 versus 68. The separate MII.2 candidate passed the private pilot with a scoped development exception for 29 High CVEs and zero Critical findings. Development-only vulnerability exceptions and private infrastructure require operator review before any broader use.
 
 Original LiquidityGraph project code is licensed under the MIT License. Third-party components retain their respective licenses; MinIO is distributed under AGPL-3.0-or-later. Review third-party notices and obligations before redistribution.
 

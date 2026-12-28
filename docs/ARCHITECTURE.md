@@ -2,13 +2,15 @@
 
 The current end-to-end view is [the LiquidityGraph architecture diagram](architecture/liquiditygraph.svg); its [editable Draw.io source](architecture/liquiditygraph.drawio) is maintained alongside it.
 
-OKE workloads use sequential profiles. The bounded MinIO → Spark/S3A → Delta → Trino integration passed, while the stored 100 GiB dataset has not been processed in full. Standalone Hera and OCI-backed MLflow are accepted; full Kubeflow Pipelines and GCP-specific runtime requirements remain deferred. Training does not automatically promote a model into inference. Public observations, synthetic transactions and simulated exposures retain separate provenance, and model outputs are not validated production risk signals.
+OKE workloads use sequential profiles. MII.1 and MII.2 bounded MinIO → Spark/S3A → Delta → Trino integration passed. The preserved 100 GiB OCI source inventory was not processed in full, and full-dataset processing is outside the mandatory roadmap. Standalone Hera and OCI-backed MLflow are accepted; KFP runtime remains blocked by image approvals. Training does not automatically promote a model into inference. Public observations, synthetic transactions and simulated exposures retain separate provenance, and model outputs are not validated production risk signals.
 
 ## Delivery and operations
 
+MII.2 bounded pilot **PASS** (2026-12-28): the approved Spark image (index `sha256:68969bf7395902681e63a05d6a0b519b02a0e31f453fa9499295954b6a9860b5`) processed 16 existing OCI objects totaling 2,147,484,543 bytes through the actual Airflow→Spark/S3A→MinIO→Delta→Trino path. Spark and independent Trino matched at 8,733,552 records,8,733,552 unique IDs, the ten-field schema and 4,367,667,826,169,928 cents; Delta output was 148,961,968 bytes. Peak Spark working set was 1,468,579,840 bytes; sampled peak CPU was about 0.30 cores. The original800-object/107,374,182,613-byte OCI dataset remains unchanged. Trino and six idle Eventing controllers were restored; aggregate limits returned to 24,576 MiB/5,850m. Inference and Argo CD remained healthy and all eight protected PVC identities remained unchanged. Evidence remains in ignored `.build/mii2/modular/pilot-runtime.json`. No full-dataset processing is required or claimed.
+
 OCI is the actual cloud deployment and qualification target. The accepted inference image was published to private OCIR and promoted by manually synchronized Argo CD. Original K3s Helm revisions1 and10 remain frozen, with no cutover. `scripts/oci_workload_profile.py` remains K3s-only; OKE profile transitions are explicit operator scaling. At the M5.5 snapshot, OKE is in batch plus GitOps: Trino is Ready; Flink JM/TM, materializer and Hera controller are suspended; KServe remains Knative-autoscaler-owned. The OKE workload ceiling is6CPU/24GiB with a30GiB free-disk reserve. `kubectl top` is unavailable because the Metrics API is not installed; the fresh authenticated kubelet sample and declared Pod limits are recorded in ignored `.build/m5/m55/live-snapshot.json`. No cutover, old-VM retirement or automated OKE profile switcher is claimed.
 
-Application endpoints and cluster APIs remain private. Runtime artifacts, scans, SBOMs, approvals, Terraform state and dataset objects remain outside Git. Production gates remain strict; digest-specific educational exceptions are development-only and expire January 21, 2027. GitHub Actions published the approved inference digest; Argo CD uses manual promotion and is Synced/Healthy at the approved inference revision. The repository and v1.0.1 release are public, while no OCI endpoint is exposed publicly. Full application Helm reconciliation, full Kubeflow Pipelines, GCP-specific runtime requirements, and full-dataset processing remain deferred; MinIO bounded integration is accepted.
+Application endpoints and cluster APIs remain private. Runtime artifacts, scans, SBOMs, approvals, Terraform state and dataset objects remain outside Git. Production gates remain strict; digest-specific educational exceptions are development-only and expire January 21, 2027. GitHub Actions published the approved inference digest; Argo CD uses manual promotion and is Synced/Healthy at the approved inference revision. The repository and v1.0.1 release are public, while no OCI endpoint is exposed publicly. Full application Helm reconciliation, KFP runtime remains blocked by image approvals; the owner selected OKE and OCIR for cloud delivery. MinIO bounded integration is accepted.
 
 The sections below preserve milestone decisions and historical qualification evidence. Later dated entries supersede earlier blocked/planned statuses. Current project overview is in [README](../README.md); private access and demo procedures are retained in the operator section below.
 
@@ -73,7 +75,7 @@ Run full local stack.
 More staged qualification and slower integration; protects host.
 
 #### Unresolved questions
-Which cloud quota will support 110+ GB test?
+The owner selected bounded cloud processing.
 
 ### ADR-003: GitOps-native continuous delivery
 
@@ -133,7 +135,7 @@ Which public sources have usable licenses and coverage?
 
 
 #### Context
-GKE qualification and 110+ GB testing may incur cost.
+Cloud qualification uses the existing OCI budget.
 
 #### Decision
 No cloud provisioning or billing in M0.0; require explicit approved budget before later cloud work.
@@ -192,7 +194,7 @@ Use upstream release notes and compatibility matrices at execution time; record 
 | Aggregate container memory | 8 GB | Compose profile limits, verify before launching |
 | Concurrent heavy profiles | 1 | Run only one of batch, streaming or Kubernetes qualification |
 | Initial local data | below 1 GB | Use bounded synthetic samples |
-| Large data qualification | 100 MB, 1 GB, 10 GB, 50 GB, 110+ GB | 10 GB and above in cloud only; 110+ GB cloud only |
+| Large data qualification | 100 MB, 1 GB, bounded cloud pilot | Preserve the full OCI source inventory |
 
 M0.0 budget: documentation and Git metadata only, no image pulls, cloud resources, datasets or running containers. Existing projects and Docker resources are protected.
 
@@ -1398,6 +1400,6 @@ This plan does not authorize compute stop, destroy, PVC/bucket/repository deleti
 
 MII.1 continuation (2026-12-27): native regression passed 250 tests with 7 skips and 86.24% coverage; the sandbox-only AnyIO startup hang does not reproduce natively. No dependency change is needed. Airflow's previous Spark task passed; Trino failed because the deployed catalog lacked the prepared S3 settings. Recovery applies that catalog and namespace Secret references, retaining the completed Spark Job and its saved result.
 
-SeaweedFS retirement preparation: keep historical qualification evidence and opt-in runtime tests until all required consumers and artifact references are inventoried. Do not remove retained data or volumes; the active OKE batch path now targets MinIO, and MLflow uses its separately qualified OCI artifact backend. Retirement is gated on complete MinIO integration acceptance.
+SeaweedFS active-configuration retirement is complete: the OKE batch path uses MinIO and MLflow uses its separately qualified OCI artifact backend. Preserve historical evidence and SeaweedFS data/volumes until a separate deletion approval; no data or volume deletion is included here.
 
-Full-dataset capacity plan: measured MinIO available storage is 153,688,176 KiB (146.57 GiB); batch scratch has 52,501,934,080 bytes available (48.90 GiB). Staging 100 GiB in MinIO leaves approximately 46.57 GiB, or 16.57 GiB for Delta output after the 30 GiB reserve. Do not assume the output fits: measure pilot compression and extrapolate with a safety margin, then process bounded partitions sequentially without a full scratch copy. Stop before reserve exhaustion. No PVC expansion or full-dataset execution is approved here; a separate security exception is required. Existing approved MinIO capacity costs about $8.97/month; no additional capacity is allocated.
+Historical pre-pilot capacity estimate (not a current requirement): MinIO previously measured146.57 GiB available and batch scratch48.90 GiB. The MII.2 pilot measured148,961,968 Delta bytes from2,147,484,543 input bytes, with no full dataset staged. Whole-dataset projection or processing is outside the mandatory roadmap; the existing MinIO PVC remains unchanged.
