@@ -20,7 +20,7 @@ spec:
   source:
     repoURL: ssh://git@ssh.github.com:443/nhatminh06/liquiditygraph.git
     # Set to the reviewed deployment commit before manual synchronization.
-    targetRevision: feature/cloud-dashboard
+    targetRevision: 9191d321782a3b08e09794a2036fe7a609c0d8ba
     path: charts/liquiditygraph-dashboard
   destination:
     server: https://kubernetes.default.svc.cluster.local
