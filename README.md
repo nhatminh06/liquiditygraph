@@ -16,7 +16,7 @@ Workloads run in sequential profiles to stay within the existing 6 CPU / 24 GiB 
 
 ## Deployed dashboard
 
-The Streamlit workstation runs privately on OKE with no public ingress. These sanitized captures show the deployed application and its actual service states; live Trino, MLflow, and Prometheus data are distinguished from historical model and batch results.
+The five-page Streamlit workstation centers Network Overview, Institution Risk, Transaction Flows, Stress Scenarios, and Platform Health. The refinement is pending private deployment; the screenshots below show the accepted v1.1.0 interface. The workstation runs privately on OKE with no public ingress. These sanitized captures show the deployed application and its actual service states; live Trino, MLflow, and Prometheus data are distinguished from historical model and batch results.
 
 | Overview | Risk monitor |
 |---|---|
@@ -35,16 +35,16 @@ The Streamlit workstation runs privately on OKE with no public ingress. These sa
 | Smaller integration | A separate bounded run reconciled 10,000 records, 10,000 unique IDs, and 503,736 cents through Spark, MinIO-backed Delta, and Trino. |
 | Model | Frozen v1.0.1 logistic model test F1 is 0.8465266559 on 1,200 held-out rows. Training used 4,800 rows; a separate 1,200-row validation split selected the threshold. |
 | Dashboard | Private OKE acceptance exercised FastAPI predictions, bounded Trino analytics, MLflow metadata, and Prometheus readiness. The live Redis feature snapshot was unavailable in the batch profile and is shown as unavailable by the Risk Monitor. |
-| Regression suite | The dashboard branch passed 260 tests, 7 opt-in skips, and 85.42% Python coverage. [PR #13 CI](https://github.com/nhatminh06/liquiditygraph/pull/13) passed; the PR is awaiting owner-authorized merge. |
+| Regression suite | The dashboard branch passed 260 tests, 7 opt-in skips, and 85.42% Python coverage. [PR #13 CI](https://github.com/nhatminh06/liquiditygraph/pull/13) passed; PR #13 merged at `3893d2c`, and v1.1.0 is published. |
 
 The source Object Storage inventory contains 800 objects totaling 107,374,182,613 bytes. Its original objects remain preserved; the bounded pilots do not imply full-dataset processing.
 
 ## Demo run of about six minutes
 
-1. **Dashboard overview:** introduce the architecture and distinguish historical dataset/model figures from current service information.
-2. **Risk monitor:** show the unavailable Redis feature state in the current batch profile. Explain that the Kafka → Flink → Redis → FastAPI path has separate bounded acceptance evidence; do not present that evidence as a current prediction.
-3. **Data explorer:** run a bounded, read-only Trino query and explain the synthetic transaction aggregates.
-4. **Platform:** refresh current Prometheus values and MLflow run metadata. Show the dashboard’s explicit private operator links and status.
+1. **Network Overview:** load bounded historical transaction activity and refresh the live institution risk watchlist.
+2. **Institution Risk:** show the unavailable Redis feature state in the current batch profile. Explain that the Kafka → Flink → Redis → FastAPI path has separate bounded acceptance evidence; do not present that evidence as a current prediction.
+3. **Transaction Flows:** run a bounded, read-only Trino query and explain the synthetic transaction aggregates.
+4. **Stress Scenarios / Platform Health:** compare existing synthetic vectors through the live API, then refresh current Prometheus values and MLflow run metadata. Show the dashboard’s explicit private operator links and status.
 5. **Model lifecycle:** show DVC dataset lineage, the standalone Hera training workflow, MLflow registration, and the existing KServe inference deployment. Automatic retraining and promotion are not implemented.
 6. **Batch and delivery:** show the Airflow/Spark/Delta pilot result, then the linked GitHub Actions release run, immutable OCIR publication, and manually synchronized Argo CD application.
 7. **Limitations:** state that KFP runtime and full 100 GiB processing are deferred, and the project is educational rather than production-qualified.

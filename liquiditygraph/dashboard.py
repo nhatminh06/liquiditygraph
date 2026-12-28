@@ -136,7 +136,13 @@ def main():
         )
         section = st.radio(
             "Workspace",
-            ["Overview", "Risk Monitor", "Data Explorer", "Platform"],
+            [
+                "Network Overview",
+                "Institution Risk",
+                "Transaction Flows",
+                "Stress Scenarios",
+                "Platform Health",
+            ],
             label_visibility="collapsed",
         )
         st.markdown(
@@ -144,10 +150,11 @@ def main():
             unsafe_allow_html=True,
         )
     heading = {
-        "Overview": "Liquidity intelligence",
-        "Risk Monitor": "Institution risk intelligence",
-        "Data Explorer": "Transaction analytics",
-        "Platform": "Platform & model registry",
+        "Network Overview": "Network liquidity",
+        "Institution Risk": "Institution risk intelligence",
+        "Transaction Flows": "Transaction flows",
+        "Stress Scenarios": "Synthetic stress scenarios",
+        "Platform Health": "Platform & model registry",
     }[section]
     st.markdown(
         f'<div class="crumb">Workspace / {section}</div>', unsafe_allow_html=True
@@ -158,111 +165,90 @@ def main():
         unsafe_allow_html=True,
     )
     st.divider()
-    if section == "Overview":
-        root = Path(__file__).resolve().parents[1]
-        metadata = json.loads(
-            (
-                root / "artifacts/release/liquiditygraph-logistic-v1.0.1/metadata.json"
-            ).read_text()
+    if section == "Network Overview":
+        st.subheader("Network liquidity & transaction activity")
+        st.caption(
+            "Synthetic institutions · 15-minute stress prediction horizon. Live risk and historical transaction flows use separate sources."
         )
-        approval = json.loads((root / ".github/release-model-v1.0.1.json").read_text())
-        a, b, c, d = st.columns(4)
-        a.metric("Dataset volume · historical", "107.37 GB")
-        b.metric("Processed records · pilot", "8.73 M")
-        c.metric(
-            "Test F1 · historical",
-            f"{metadata['models']['logistic']['test']['f1']:.4f}",
-        )
-        d.metric("Forecast horizon", "15 min")
-        st.divider()
-        chart, model_panel = st.columns([2.6, 1], gap="large")
-        with chart:
-            import altair as alt
-
-            st.subheader("Network stress probability")
-            st.caption("Historical release parity scenarios · synthetic model inputs")
-            frame = pd.DataFrame(
-                [
-                    {"Scenario": i + 1, "Probability": x["probability"]}
-                    for i, x in enumerate(approval["parity"])
-                ]
-            )
-            base = alt.Chart(frame).encode(
-                x=alt.X("Scenario:O", title="Approved scenario"),
-                y=alt.Y(
-                    "Probability:Q",
-                    scale=alt.Scale(domain=[0, 1]),
-                    axis=alt.Axis(format="%"),
-                    title=None,
-                ),
-            )
-            area = base.mark_area(color="#a0dfbd", opacity=0.12)
-            line = base.mark_line(color="#a0dfbd", strokeWidth=3, point=True)
-            threshold = (
-                alt.Chart(pd.DataFrame({"Threshold": [0.2]}))
-                .mark_rule(color="#d7b56c", strokeDash=[6, 5])
-                .encode(y="Threshold:Q")
-            )
-            st.altair_chart(
-                (area + line + threshold)
-                .properties(height=200)
-                .configure_view(strokeWidth=0)
-                .configure_axis(
-                    gridColor="#30443c", labelColor="#91ad9e", titleColor="#a6bdb3"
-                ),
-                use_container_width=True,
-            )
-        with model_panel:
-            st.subheader("Risk model")
+        if st.button("Load network activity"):
             try:
-                model = api("/v1/model")
-                st.markdown(
-                    '<div class="model-label">ACTIVE MODEL · LIVE</div><div class="model-name">Logistic regression</div>',
-                    unsafe_allow_html=True,
-                )
-                st.caption("Version " + model["version"])
-                st.divider()
-                st.markdown(
-                    f'<div class="model-label">CLASSIFICATION THRESHOLD</div><div class="threshold">{model["threshold"]:.2f}</div>',
-                    unsafe_allow_html=True,
-                )
-                st.progress(float(model["threshold"]))
-            except ServiceError as exc:
-                st.info(str(exc))
-        st.divider()
+                with st.spinner("Loading historical transaction flows…"):
+                    rows = analytics(
+                        "flows",
+                        os.environ.get(
+                            "LG_DASHBOARD_TABLE",
+                            "delta.batch.mii2_minio_pilot_68969bf7",
+                        ),
+                        "2026-01-01T00:00:00+00:00",
+                        "2027-01-01T00:00:00+00:00",
+                    )
+                st.session_state["network_activity"] = rows
+                st.session_state["network_activity_time"] = datetime.now(
+                    UTC
+                ).isoformat()
+            except (ServiceError, ValueError) as exc:
+                st.warning(str(exc))
+        rows = st.session_state.get("network_activity")
+        if rows:
+            a, b, c = st.columns(3)
+            a.metric(
+                "Settled incoming · cents", f"{sum(r['incoming'] for r in rows):,}"
+            )
+            b.metric(
+                "Settled outgoing · cents", f"{sum(r['outgoing'] for r in rows):,}"
+            )
+            c.metric("Institutions in historical slice", len(rows))
+            st.caption("Fetched at " + st.session_state["network_activity_time"])
+            st.caption(
+                "Historical first 10,000 event IDs · flow totals are not available cash balances. Transaction legs appear at both endpoints."
+            )
+            st.dataframe(rows, hide_index=True, width="stretch")
+            st.bar_chart(
+                pd.DataFrame(rows).set_index("institution_id")[
+                    ["incoming", "outgoing"]
+                ],
+                color=["#215c48", "#344f6c"],
+            )
+        elif rows == []:
+            st.info("No historical transactions in this slice.")
+        else:
+            st.info(
+                "Load the bounded historical network activity. No live transaction history is inferred."
+            )
         st.subheader("Institution risk monitor")
         st.caption(
-            "Fetch current Redis-backed predictions. Historical acceptance results are shown in Platform."
+            "Fetch current Redis-backed predictions. Historical acceptance results are shown in Platform Health."
         )
         raw = "institution-000,institution-001,institution-002,institution-003,institution-004"
         if st.button("Refresh risk register"):
-            rows = []
-            for institution in raw.split(",")[:5]:
-                institution = institution.strip()
-                if not institution:
-                    continue
-                try:
-                    p = api(
-                        "/v1/predict/institution",
-                        {"schema_version": 1, "institution_id": institution},
-                    )
-                    rows.append(
-                        {
-                            "Institution": institution,
-                            "Stress probability": p["probability"],
-                            "Threshold": p["threshold"],
-                            "Classification": "Stress"
-                            if p["predicted_stress"]
-                            else "Below threshold",
-                            "Feature age (s)": p["feature_age_seconds"],
-                            "Model": p["model"],
-                            "Version": p["version"],
-                        }
-                    )
-                except ServiceError as exc:
-                    rows.append(
-                        {"Institution": institution, "Classification": str(exc)}
-                    )
+            with st.spinner("Refreshing live risk watchlist…"):
+                rows = []
+                for institution in raw.split(",")[:5]:
+                    institution = institution.strip()
+                    if not institution:
+                        continue
+                    try:
+                        p = api(
+                            "/v1/predict/institution",
+                            {"schema_version": 1, "institution_id": institution},
+                        )
+                        rows.append(
+                            {
+                                "Institution": institution,
+                                "Stress probability": p["probability"],
+                                "Threshold": p["threshold"],
+                                "Classification": "Stress"
+                                if p["predicted_stress"]
+                                else "Below threshold",
+                                "Feature age (s)": p["feature_age_seconds"],
+                                "Model": p["model"],
+                                "Version": p["version"],
+                            }
+                        )
+                    except ServiceError as exc:
+                        rows.append(
+                            {"Institution": institution, "Classification": str(exc)}
+                        )
             st.session_state["risk_register"] = rows
         st.dataframe(
             st.session_state.get(
@@ -280,6 +266,180 @@ def main():
             ),
             hide_index=True,
             width="stretch",
+        )
+    elif section == "Institution Risk":
+        st.subheader("Online institution assessment")
+        institution = st.selectbox(
+            "Institution", [f"institution-{i:03d}" for i in range(100)]
+        )
+        st.caption(
+            "Live Redis-backed assessment · next 15 minutes. Raw online feature values are not exposed by the existing API; feature identity and freshness are returned with a successful prediction."
+        )
+        if st.button("Request prediction", type="primary"):
+            try:
+                with st.spinner("Requesting live institution prediction…"):
+                    p = api(
+                        "/v1/predict/institution",
+                        {"schema_version": 1, "institution_id": institution},
+                    )
+                a, b, c = st.columns(3)
+                a.metric("Stress probability", f"{p['probability']:.2%}")
+                b.metric("Classification threshold", f"{p['threshold']:.2%}")
+                c.metric(
+                    "Assessment",
+                    "Stress" if p["predicted_stress"] else "Below threshold",
+                )
+                st.dataframe(
+                    [
+                        {"Field": k.replace("_", " ").title(), "Value": str(v)}
+                        for k, v in p.items()
+                    ],
+                    hide_index=True,
+                    width="stretch",
+                )
+                st.caption("Live API response · " + datetime.now(UTC).isoformat())
+            except ServiceError as exc:
+                st.warning(str(exc))
+    elif section == "Transaction Flows":
+        st.subheader("Transaction analytics")
+        st.caption(
+            "Read-only Trino · Historical slice · first 10,000 event IDs · maximum 200 rows · 15-second query deadline. Monetary values are integer cents."
+        )
+        with st.form("transaction_query"):
+            kind = st.selectbox(
+                "Analysis", ["flows", "counterparties", "concentration", "stress"]
+            )
+            table = os.environ.get(
+                "LG_DASHBOARD_TABLE", "delta.batch.mii2_minio_pilot_68969bf7"
+            )
+            a, b = st.columns(2)
+            start = a.text_input(
+                "Window start · UTC ISO timestamp", "2026-01-01T00:00:00+00:00"
+            )
+            end = b.text_input(
+                "Window end · UTC ISO timestamp", "2027-01-01T00:00:00+00:00"
+            )
+            submitted = st.form_submit_button("Run bounded query", type="primary")
+        if submitted:
+            try:
+                with st.spinner("Running bounded Trino query…"):
+                    rows = analytics(kind, table, start, end)
+                if rows:
+                    st.dataframe(rows, hide_index=True, width="stretch")
+                else:
+                    st.info("No transactions in this time window.")
+                if rows and kind == "counterparties":
+                    import altair as alt
+
+                    st.caption(
+                        "Synthetic interbank settlement matrix · first 200 sender/receiver pairs in this bounded query. Not the complete network."
+                    )
+                    st.altair_chart(
+                        alt.Chart(pd.DataFrame(rows))
+                        .mark_rect()
+                        .encode(
+                            x=alt.X("receiver:N", title="Receiving institution"),
+                            y=alt.Y("sender:N", title="Sending institution"),
+                            color=alt.Color(
+                                "settled_cents:Q",
+                                scale=alt.Scale(range=["#203d37", "#a0dfbd"]),
+                                title="Settled cents",
+                            ),
+                            tooltip=["sender", "receiver", "settled_cents"],
+                        )
+                        .properties(height=300),
+                        width="stretch",
+                    )
+                if rows and kind == "flows":
+                    frame = pd.DataFrame(rows).set_index("institution_id")[
+                        ["incoming", "outgoing"]
+                    ]
+                    st.bar_chart(frame, color=["#215c48", "#344f6c"])
+            except (ServiceError, ValueError) as exc:
+                st.warning(str(exc))
+    elif section == "Stress Scenarios":
+        st.caption(
+            "Approved historical synthetic feature vectors · compared through the current frozen model. These are simulations, not observed future stress or a risk time series."
+        )
+        root = Path(__file__).resolve().parents[1]
+        scenarios = json.loads(
+            (root / ".github/release-model-v1.0.1.json").read_text()
+        )["parity"]
+        # Existing reference vectors provide contrasting utilization without inventing inputs.
+        normal = min(scenarios, key=lambda x: x["features"]["utilization"])
+        stressed = max(scenarios, key=lambda x: x["features"]["utilization"])
+        vectors = [normal["features"], stressed["features"]]
+        st.dataframe(
+            [
+                {
+                    "Financial feature": key,
+                    "Normal · synthetic": vectors[0][key],
+                    "Stressed · synthetic": vectors[1][key],
+                }
+                for key in (
+                    "available_liquidity",
+                    "utilization",
+                    "900.incoming",
+                    "900.outgoing",
+                    "900.net_cash_flow",
+                    "900.rejected_ratio",
+                )
+            ],
+            hide_index=True,
+            width="stretch",
+        )
+        st.caption(
+            "Flow and available-liquidity amounts retain the model fixture's synthetic units; they are not historical Trino settlement cents."
+        )
+        if st.button("Compare model predictions", type="primary"):
+            try:
+                with st.spinner("Evaluating synthetic scenarios…"):
+                    predictions = api(
+                        "/v1/predict/batch", {"schema_version": 1, "rows": vectors}
+                    )["predictions"]
+                st.dataframe(
+                    [
+                        {
+                            "Scenario": name,
+                            "Stress probability": prediction["probability"],
+                            "Threshold": prediction["threshold"],
+                            "Predicted stress": prediction["predicted_stress"],
+                            "Model": prediction["model"],
+                            "Version": prediction["version"],
+                            "Horizon (seconds)": prediction["horizon_seconds"],
+                            "Request ID": prediction["request_id"],
+                        }
+                        for name, prediction in zip(
+                            ["Normal · synthetic", "Stressed · synthetic"],
+                            predictions,
+                            strict=True,
+                        )
+                    ],
+                    hide_index=True,
+                    width="stretch",
+                )
+            except (ServiceError, KeyError) as exc:
+                st.warning(
+                    str(exc)
+                    if isinstance(exc, ServiceError)
+                    else "The prediction service returned an incomplete response."
+                )
+    else:
+        root = Path(__file__).resolve().parents[1]
+        metadata = json.loads(
+            (
+                root / "artifacts/release/liquiditygraph-logistic-v1.0.1/metadata.json"
+            ).read_text()
+        )
+        a, b, c = st.columns(3)
+        a.metric("Dataset volume · historical", "107.37 GB")
+        b.metric("Processed records · pilot", "8.73 M")
+        c.metric(
+            "Test F1 · historical",
+            f"{metadata['models']['logistic']['test']['f1']:.4f}",
+        )
+        st.caption(
+            "F1: frozen logistic model; 1,200 held-out test rows. Separate 1,200-row validation split selected the threshold; training used 4,800 rows."
         )
         st.subheader("Batch reconciliation")
         st.dataframe(
@@ -303,67 +463,6 @@ def main():
         st.caption(
             "Historical acceptance · 28 Dec 2026 · 16 source objects / 2,147,484,543 bytes. Amount includes the source transaction amounts across outcomes. Full source processing is excluded."
         )
-    elif section == "Risk Monitor":
-        st.subheader("Online institution assessment")
-        institution = st.text_input("Institution", "institution-000")
-        if st.button("Request prediction", type="primary"):
-            try:
-                p = api(
-                    "/v1/predict/institution",
-                    {"schema_version": 1, "institution_id": institution},
-                )
-                a, b, c = st.columns(3)
-                a.metric("Stress probability", f"{p['probability']:.2%}")
-                b.metric("Classification threshold", f"{p['threshold']:.2%}")
-                c.metric(
-                    "Assessment",
-                    "Stress" if p["predicted_stress"] else "Below threshold",
-                )
-                st.dataframe(
-                    [
-                        {"Field": k.replace("_", " ").title(), "Value": str(v)}
-                        for k, v in p.items()
-                    ],
-                    hide_index=True,
-                    width="stretch",
-                )
-                st.caption("Live API response · " + datetime.now(UTC).isoformat())
-            except ServiceError as exc:
-                st.warning(str(exc))
-    elif section == "Data Explorer":
-        st.subheader("Transaction analytics")
-        st.caption(
-            "Read-only Trino · Historical slice · first 10,000 event IDs · maximum 200 rows · 15-second query deadline. Monetary values are integer cents."
-        )
-        kind = st.selectbox(
-            "Analysis", ["flows", "counterparties", "concentration", "stress"]
-        )
-        table = os.environ.get(
-            "LG_DASHBOARD_TABLE", "delta.batch.mii2_minio_pilot_68969bf7"
-        )
-        a, b = st.columns(2)
-        start = a.text_input(
-            "Window start · UTC ISO timestamp", "2026-01-01T00:00:00+00:00"
-        )
-        end = b.text_input(
-            "Window end · UTC ISO timestamp", "2027-01-01T00:00:00+00:00"
-        )
-        if st.button("Run bounded query", type="primary"):
-            try:
-                with st.spinner("Running bounded Trino query…"):
-                    rows = analytics(kind, table, start, end)
-                if rows:
-                    st.dataframe(rows, hide_index=True, width="stretch")
-                else:
-                    st.info("No transactions in this time window.")
-                if rows and kind == "flows":
-                    frame = pd.DataFrame(rows).set_index("institution_id")[
-                        ["incoming", "outgoing"]
-                    ]
-                    st.bar_chart(frame, color=["#215c48", "#344f6c"])
-            except (ServiceError, ValueError) as exc:
-                st.warning(str(exc))
-    else:
         st.subheader("Execution and model evidence")
         st.dataframe(
             [
@@ -396,41 +495,42 @@ def main():
         if st.button("Fetch MLflow runs"):
             endpoint = os.environ.get("LG_DASHBOARD_MLFLOW", "http://127.0.0.1:15000")
             try:
-                r = httpx.post(
-                    endpoint + "/api/2.0/mlflow/experiments/search",
-                    json={"max_results": 20},
-                    timeout=8,
-                    trust_env=False,
-                )
-                r.raise_for_status()
-                experiments = r.json().get("experiments", [])
-                r = httpx.post(
-                    endpoint + "/api/2.0/mlflow/runs/search",
-                    json={
-                        "experiment_ids": [x["experiment_id"] for x in experiments],
-                        "max_results": 20,
-                    },
-                    timeout=8,
-                    trust_env=False,
-                )
-                r.raise_for_status()
-                st.dataframe(
-                    [
-                        {
-                            "Run": x["info"]["run_id"],
-                            "Status": x["info"]["status"],
-                            "Metrics": str(
-                                {
-                                    m["key"]: m["value"]
-                                    for m in x["data"].get("metrics", [])
-                                }
-                            ),
-                        }
-                        for x in r.json().get("runs", [])
-                    ],
-                    hide_index=True,
-                    width="stretch",
-                )
+                with st.spinner("Fetching private MLflow metadata…"):
+                    r = httpx.post(
+                        endpoint + "/api/2.0/mlflow/experiments/search",
+                        json={"max_results": 20},
+                        timeout=8,
+                        trust_env=False,
+                    )
+                    r.raise_for_status()
+                    experiments = r.json().get("experiments", [])
+                    r = httpx.post(
+                        endpoint + "/api/2.0/mlflow/runs/search",
+                        json={
+                            "experiment_ids": [x["experiment_id"] for x in experiments],
+                            "max_results": 20,
+                        },
+                        timeout=8,
+                        trust_env=False,
+                    )
+                    r.raise_for_status()
+                    st.dataframe(
+                        [
+                            {
+                                "Run": x["info"]["run_id"],
+                                "Status": x["info"]["status"],
+                                "Metrics": str(
+                                    {
+                                        m["key"]: m["value"]
+                                        for m in x["data"].get("metrics", [])
+                                    }
+                                ),
+                            }
+                            for x in r.json().get("runs", [])
+                        ],
+                        hide_index=True,
+                        width="stretch",
+                    )
             except httpx.HTTPError, KeyError, ValueError:
                 st.info("Private MLflow metadata is unavailable.")
         st.subheader("Application telemetry")
@@ -441,31 +541,34 @@ def main():
             endpoint = os.environ.get(
                 "LG_DASHBOARD_PROMETHEUS", "http://127.0.0.1:19090"
             )
-            rows = []
-            for expression in [
-                "sum(lg_predictions_total)",
-                "sum(lg_inference_failures_total)",
-                "max(lg_model_ready)",
-                "sum(rate(lg_request_seconds_sum[5m])) / sum(rate(lg_request_seconds_count[5m]))",
-            ]:
-                try:
-                    r = httpx.get(
-                        endpoint + "/api/v1/query",
-                        params={"query": expression},
-                        timeout=5,
-                        trust_env=False,
-                    )
-                    r.raise_for_status()
-                    results = r.json()["data"]["result"]
-                    rows.append(
-                        {
-                            "Metric": expression,
-                            "Value": results[0]["value"][1] if results else "No series",
-                        }
-                    )
-                except httpx.HTTPError, KeyError, ValueError:
-                    rows.append({"Metric": expression, "Value": "Unavailable"})
-            st.dataframe(rows, hide_index=True, width="stretch")
+            with st.spinner("Fetching current service metrics…"):
+                rows = []
+                for expression in [
+                    "sum(lg_predictions_total)",
+                    "sum(lg_inference_failures_total)",
+                    "max(lg_model_ready)",
+                    "sum(rate(lg_request_seconds_sum[5m])) / sum(rate(lg_request_seconds_count[5m]))",
+                ]:
+                    try:
+                        r = httpx.get(
+                            endpoint + "/api/v1/query",
+                            params={"query": expression},
+                            timeout=5,
+                            trust_env=False,
+                        )
+                        r.raise_for_status()
+                        results = r.json()["data"]["result"]
+                        rows.append(
+                            {
+                                "Metric": expression,
+                                "Value": results[0]["value"][1]
+                                if results
+                                else "No series",
+                            }
+                        )
+                    except httpx.HTTPError, KeyError, ValueError:
+                        rows.append({"Metric": expression, "Value": "Unavailable"})
+                st.dataframe(rows, hide_index=True, width="stretch")
         st.subheader("Private operator access")
         st.write(
             "Use the owner-approved private OKE kubeconfig and loopback forwards. Run each command in a separate terminal."

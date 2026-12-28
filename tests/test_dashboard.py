@@ -53,9 +53,9 @@ def test_all_sections_work_with_optional_services_unavailable(monkeypatch):
     assert not app.exception
     app.button[0].click().run()
     assert not app.exception
-    for section in ["Risk Monitor", "Data Explorer", "Platform"]:
+    for section in ["Institution Risk", "Transaction Flows", "Platform Health"]:
         app.radio[0].set_value(section).run()
-        if section != "Platform":
+        if section != "Platform Health":
             app.button[0].click().run()
         assert not app.exception
 
@@ -81,13 +81,13 @@ def test_connected_sections_render_predictions_and_analytics(monkeypatch):
         ],
     )
     app = AppTest.from_string("from liquiditygraph.dashboard import main; main()").run()
-    app.button[0].click().run()
+    app.button[1].click().run()
     assert not app.exception
-    app.radio[0].set_value("Risk Monitor").run()
+    app.radio[0].set_value("Institution Risk").run()
     app.button[0].click().run()
     assert not app.exception
     assert app.metric[0].value == "30.00%"
-    app.radio[0].set_value("Data Explorer").run()
+    app.radio[0].set_value("Transaction Flows").run()
     app.button[0].click().run()
     assert not app.exception
 
@@ -221,7 +221,7 @@ def test_data_explorer_renders_results_or_explicit_empty_state(
         dashboard, "analytics", lambda *args: calls.append(args) or rows
     )
     app = AppTest.from_string("from liquiditygraph.dashboard import main; main()").run()
-    app.radio[0].set_value("Data Explorer").run()
+    app.radio[0].set_value("Transaction Flows").run()
     app.button[0].click().run()
 
     assert not app.exception
@@ -247,7 +247,7 @@ def test_data_explorer_renders_service_failure(monkeypatch):
 
     monkeypatch.setattr(dashboard, "analytics", unavailable)
     app = AppTest.from_string("from liquiditygraph.dashboard import main; main()").run()
-    app.radio[0].set_value("Data Explorer").run()
+    app.radio[0].set_value("Transaction Flows").run()
     app.button[0].click().run()
 
     assert not app.exception
@@ -286,7 +286,7 @@ def test_data_explorer_submits_each_analysis_and_timestamp_window(
     )
     app = AppTest.from_string("from liquiditygraph.dashboard import main; main()")
     app.run()
-    app.radio[0].set_value("Data Explorer").run()
+    app.radio[0].set_value("Transaction Flows").run()
     app.selectbox[0].set_value(kind).run()
     start, end = "2026-02-01T00:00:00+00:00", "2026-03-01T00:00:00+00:00"
     app.text_input[0].set_value(start).run()
@@ -296,3 +296,66 @@ def test_data_explorer_submits_each_analysis_and_timestamp_window(
     assert not app.exception
     assert submitted == [(kind, "delta.batch.mii2_minio_pilot_68969bf7", start, end)]
     assert app.dataframe
+
+
+def test_synthetic_scenarios_use_existing_vectors_and_live_batch_api(monkeypatch):
+    import json
+    from pathlib import Path
+
+    from streamlit.testing.v1 import AppTest
+
+    fixtures = json.loads(Path(".github/release-model-v1.0.1.json").read_text())[
+        "parity"
+    ]
+    expected = [
+        min(fixtures, key=lambda x: x["features"]["utilization"])["features"],
+        max(fixtures, key=lambda x: x["features"]["utilization"])["features"],
+    ]
+    calls = []
+    prediction = {
+        "probability": 0.25,
+        "threshold": 0.2,
+        "predicted_stress": True,
+        "model": "liquiditygraph-logistic",
+        "version": "1",
+        "horizon_seconds": 900,
+        "request_id": "scenario-request",
+    }
+
+    def predict(path, body=None):
+        calls.append((path, body))
+        return {"predictions": [prediction, prediction]}
+
+    monkeypatch.setattr(dashboard, "api", predict)
+    app = AppTest.from_string("from liquiditygraph.dashboard import main; main()").run()
+    app.radio[0].set_value("Stress Scenarios").run()
+    app.button[0].click().run()
+    assert not app.exception
+    assert calls == [("/v1/predict/batch", {"schema_version": 1, "rows": expected})]
+    assert len(app.dataframe) == 2
+
+
+def test_network_activity_is_historical_and_survives_watchlist_refresh(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setattr(
+        dashboard,
+        "analytics",
+        lambda *args: [
+            {"institution_id": "institution-000", "incoming": 100, "outgoing": 50}
+        ],
+    )
+
+    def unavailable(*args):
+        raise dashboard.ServiceError(
+            "No feature snapshot is available for this institution."
+        )
+
+    monkeypatch.setattr(dashboard, "api", unavailable)
+    app = AppTest.from_string("from liquiditygraph.dashboard import main; main()").run()
+    app.button[0].click().run()
+    app.button[1].click().run()
+    assert not app.exception
+    assert app.metric[0].value == "100"
+    assert len(app.dataframe) == 2
+    assert any("not available cash balances" in x.value for x in app.caption)
