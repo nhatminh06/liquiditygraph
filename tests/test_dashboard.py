@@ -98,7 +98,9 @@ def test_cloud_chart_requires_digest_and_preserves_resource_bounds():
     import yaml
 
     base = ["helm", "template", "dashboard", "charts/liquiditygraph-dashboard"]
-    refused = subprocess.run(base, capture_output=True, text=True, check=False)
+    refused = subprocess.run(
+        base + ["--set", "image.digest="], capture_output=True, text=True, check=False
+    )
     assert refused.returncode != 0
     rendered = subprocess.run(
         base + ["--set", "image.digest=sha256:" + "a" * 64],
