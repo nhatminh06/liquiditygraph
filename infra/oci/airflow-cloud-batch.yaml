@@ -58,6 +58,9 @@ spec:
   backoffLimit: 0
   activeDeadlineSeconds: 1800
   template:
+    metadata:
+      labels:
+        app: airflow-cloud-batch
     spec:
       restartPolicy: Never
       automountServiceAccountToken: true

@@ -39,19 +39,19 @@ data:
     --enable-native-access=ALL-UNNAMED
 
     '
-  delta.properties: 'connector.name=delta_lake
-
+  delta.properties: |
+    connector.name=delta_lake
     hive.metastore=file
-
     hive.metastore.catalog.dir=local:///tmp/metastore
-
     fs.local.enabled=true
-
     local.location=/
-
+    fs.s3.enabled=true
+    s3.endpoint=http://minio.lg-batch.svc.cluster.local:9000
+    s3.region=us-east-1
+    s3.path-style-access=true
+    s3.aws-access-key=${ENV:MINIO_ACCESS_KEY}
+    s3.aws-secret-key=${ENV:MINIO_SECRET_KEY}
     delta.register-table-procedure.enabled=true
-
-    '
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -79,6 +79,17 @@ spec:
       - name: trino
         image: docker.io/library/liquiditygraph-trino@sha256:1be1106f05bc7eb121603b651938d4566f5368a8e508ab2c0c305f748a29e4e9
         imagePullPolicy: Never
+        env:
+        - name: MINIO_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: minio-s3
+              key: accessKey
+        - name: MINIO_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: minio-s3
+              key: secretKey
         ports:
         - containerPort: 8080
         resources:

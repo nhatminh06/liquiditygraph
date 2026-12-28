@@ -57,7 +57,7 @@ OCI is the actual cloud deployment and qualification target. The accepted infere
 
 All application endpoints are private. Runtime artifacts, scans, SBOMs, approvals, Terraform state and dataset objects remain outside Git. Production gates remain strict; digest-specific educational exceptions are development-only and expire January21,2027. GitHub Actions published the approved inference digest; Argo CD is configured for manual promotion and is Synced/Healthy at the approved inference revision. No public endpoint, main-branch merge, release tag, visibility change, cutover or automatic deployment is authorized by this documentation. Full application Helm reconciliation remains deferred after failed upgrades; accepted values must be preserved during separately reviewed maintenance. Full KFP, MinIO licensing and GCP-specific cloud requirements remain deferred.
 
-The sections below preserve milestone decisions and historical qualification evidence. Later dated entries supersede earlier blocked/planned statuses. Current reproducible operations and acceptance boundaries are consolidated in [README](../README.md).
+The sections below preserve milestone decisions and historical qualification evidence. Later dated entries supersede earlier blocked/planned statuses. Current project overview is in [README](../README.md); private access and demo procedures are retained in the operator section below.
 
 ## MLflow OCI artifact storage (2026-12-27)
 
@@ -72,9 +72,9 @@ Actual statements and safe resource IDs are in ignored `.build/mlflow-oci-author
 
 The unchanged qualified four-stage workflow used an isolated directory on the existing training PVC and registered a separate test model, not a champion promotion. Independent native/proxy downloads, model checksum, five-vector probability/label parity and new-Pod restart retrieval passed. Final inventory:8 artifact objects/207,386 bytes; seven PVC UIDs and800 dataset object name/size/MD5 values remain unchanged. Batch is restored. The credential required a short propagation interval; no policy broadening resolved authentication. The required primary email was supplied using the owner's explicit selection; the address is not in evidence.
 
-These manually created IAM/user/group/membership/policy/bucket resources are outside existing Terraform state. Include exact identities in M5.6 review, revoke the named key and remove its namespace Secret before separately approved identity/bucket removal. [README](../README.md#m56-credential-revocation--not-executed) contains the credential-safe revocation procedure; keys do not automatically expire. January21 teardown remains. Existing acceptance/evidence records this OCI-specific PASS without claiming GCS/MinIO/KFP compliance.
+These manually created IAM/user/group/membership/policy/bucket resources are outside existing Terraform state. Include exact identities in M5.6 review, revoke the named key and remove its namespace Secret before separately approved identity/bucket removal. [operator procedure](#m56-credential-revocation--not-executed) contains the credential-safe revocation procedure; keys do not automatically expire. January21 teardown remains. Existing acceptance/evidence records this OCI-specific PASS without claiming GCS/MinIO/KFP compliance.
 
-The v1.0.1 OKE pull credential is a separate manually created non-admin user/group with only auth-token capability enabled and a single `read repos` grant conditioned on `target.repo.name='liquiditygraph/inference'` in the existing OKE compartment. Its long-lived Auth Token is stored only in `liquiditygraph/ocir-pull`; neither the credential nor its value is in Terraform or evidence. Revoke that token and remove its scoped policy, Secret, membership, user and group under the separate M5.6 procedure in README, after no running OKE workload depends on the Secret.
+The v1.0.1 OKE pull credential is a separate manually created non-admin user/group with only auth-token capability enabled and a single `read repos` grant conditioned on `target.repo.name='liquiditygraph/inference'` in the existing OKE compartment. Its long-lived Auth Token is stored only in `liquiditygraph/ocir-pull`; neither the credential nor its value is in Terraform or evidence. Revoke that token and remove its scoped policy, Secret, membership, user and group under the separate M5.6 procedure in the operator section below, after no running OKE workload depends on the Secret.
 
 ## v1.0.1 release retrieval boundary (2026-12-27)
 
@@ -82,7 +82,7 @@ The owner-controlled retrieval implementation fetched the exact OKE source throu
 
 Connectivity preflight found no GitHub private runner, no build tool on the original OCI host, and a running local kind container already allocated8GiB. Rather than add compute or broaden access, the owner explicitly authorized one temporary local kind pause for one2GiB-per-step build and1GiB hardened smoke container. The existing workstation's private tunnel retrieved the model; source commit862982e built once, passed strict Trivy/SBOM/five-vector checks, and matched packaged/downloaded bytes. Kind's17 Ready Pods and3 Bound PVC identities were restored without RBAC/configuration changes. OKE/source storage was read-only throughout. This is bounded local qualification, not a hosted runner qualification.
 
-The owner-controlled local MLflow fetch produced a checksum-pinned release bundle that is committed privately with its exact source registry identity. GitHub-hosted Ubuntu verifies model/metadata hashes, source run/version/artifact URI, ordered feature schema, dataset lineage and threshold before staging only those files into the image context. The release job remains owner-only, first-attempt and exact-commit guarded in `approved-release`; publication defaults false and still requires separate exact-commit authorization plus a release-approved manifest. The successful v1.0.0 GitHub-hosted build/Trivy/SBOM/parity/OCIR flow is reused. No public MLflow route, new infrastructure or self-hosted runner is used. The workflow dispatch and hosted evidence are recorded in [README](../README.md#v101-model-retrieval-improvement). Graphify/Diagram Design are not needed for this direct workflow/bundle/Docker coupling; Trail of Bits skill is unavailable, with its CI trust-boundary guidance consulted through Context7.
+The owner-controlled local MLflow fetch produced a checksum-pinned release bundle that is committed privately with its exact source registry identity. GitHub-hosted Ubuntu verifies model/metadata hashes, source run/version/artifact URI, ordered feature schema, dataset lineage and threshold before staging only those files into the image context. The release job remains owner-only, first-attempt and exact-commit guarded in `approved-release`; publication defaults false and still requires separate exact-commit authorization plus a release-approved manifest. The successful v1.0.0 GitHub-hosted build/Trivy/SBOM/parity/OCIR flow is reused. No public MLflow route, new infrastructure or self-hosted runner is used. The workflow dispatch and hosted evidence are recorded in [v1.0.1 release retrieval boundary](#v101-release-retrieval-boundary-2026-12-27). Graphify/Diagram Design are not needed for this direct workflow/bundle/Docker coupling; Trail of Bits skill is unavailable, with its CI trust-boundary guidance consulted through Context7.
 
 ## Architecture decisions
 
@@ -849,7 +849,7 @@ Redis INFO memory **724080 bytes**, sampled Redis container **10.340MiB**. Sampl
 
 Verification: full opt-in matrix **85 passed,88.23% Python coverage**, Ruff lint/format and all four fresh-kernel notebooks pass. Strengthened distinct-vector concurrency and fresh-write/pre-commit crash checks were then repeated against real services, including added API/runner memory sampling; final default regression and standalone Redis results accompany the execution report. `git diff --check` passes. One existing FastAPI/Starlette deprecation warning remains; hosted CI not run. All own containers, volumes, networks and API processes were removed after preserving sanitized evidence; persistent local checkpoint/AOF evidence remains ignored. A read-only extraction's anonymous volume was identified by its own container/volume events and removed specifically, never by pruning.
 
-Reproduce with fresh exact-image scans/SBOM and dependency-lock scan using `.build/trivy` and `TMPDIR=$PWD/.build/scanner-tmp`; preserve manual Redis application identity review because Trivy inventories OS packages only. Run `LG_ONLINE_RUNTIME=1 LG_FLINK_RUNTIME=1 LG_KAFKA_RUNTIME=1 LG_REDIS_RUNTIME=1 make check`, then `make notebooks`. The online probe requires the approved verified `.build/model` bundle; the local CLI/API config format is in README. No image publication, push or merge.
+Reproduce with fresh exact-image scans/SBOM and dependency-lock scan using `.build/trivy` and `TMPDIR=$PWD/.build/scanner-tmp`; preserve manual Redis application identity review because Trivy inventories OS packages only. Run `LG_ONLINE_RUNTIME=1 LG_FLINK_RUNTIME=1 LG_KAFKA_RUNTIME=1 LG_REDIS_RUNTIME=1 make check`, then `make notebooks`. The online probe requires the approved verified `.build/model` bundle; private demo and loopback access instructions are in the operator section below. No image publication, push or merge.
 
 M3_0_PASS/M3_1_PASS remain within their prior scope. M1.5 and all M2 blockers remain; the meteorjson migration replacement deadline remains **May31,2027**. M3.3 may proceed only when authorized with its own Airflow/dependency gates; complete batch orchestration remains constrained by M2 blockers. No Airflow, cloud, HA or full-stack qualification performed.
 
@@ -885,7 +885,7 @@ Official references: [Airflow3.4.0 configuration](https://airflow.apache.org/doc
 
 ### Reproduce the isolated profile
 
-Qualification is Linux amd64 only. DAG paths derive from the repository location (`LG_PROJECT_ROOT` may override it); no developer home path is committed. Other platforms/interpreters require requalification. Start with the primary `make setup` and an accessible trusted DVC cache/owner-configured remote as described in README; a clean checkout can regenerate the seed42 dataset and `dvc add` it, verifying the pinned checksum before qualification. The model DAG intentionally fails if the verified DVC object is unavailable.
+Qualification is Linux amd64 only. DAG paths derive from the repository location (`LG_PROJECT_ROOT` may override it); no developer home path is committed. Other platforms/interpreters require requalification. Start with the primary `make setup` and an accessible trusted DVC cache/owner-configured remote using the owner-approved local DVC configuration; a clean checkout can regenerate the seed42 dataset and `dvc add` it, verifying the pinned checksum before qualification. The model DAG intentionally fails if the verified DVC object is unavailable.
 
 From the repository, with uv/Trivy already installed and qualification services stopped, prepare the pinned interpreter using standard-library tooling; never install Airflow into the application's `.venv`:
 
@@ -1264,7 +1264,7 @@ Preflight authenticated in us-chicago-1; AD-1 capacity report returned AVAILABLE
 
 Official USD price API: E5 OCPU$0.03/h, memory$0.002/GB-h; Basic control plane free, Enhanced$0.10/h; block capacity$0.0255/GB-month plus$0.0017 per VPU/GB-month; Standard Object Storage$0.0255/GB-month. OCIR uses Standard Object Storage rates. The model budgets25 conservative remaining days,48h compute overlap, old250GB retained storage, new100GB boot, later600GB balanced CSI capacity and20GB registry storage, without free-tier storage discounts. Owner reports$295.79 credits remaining,$4.21 promotional use,$4.30 total cost and2027-01-23 expiration. Estimated project total through2027-01-21 is$157.76; keeping both computes running throughout would reach$259.33 and breach$225. The48h overlap assumption requires a later explicit cutover/stop decision; no original VM retirement is authorized now. If migration stalls, review and obtain a budget-safe pause decision before continuing. Storage remains billable while compute is stopped; retained CSI volumes require separately reviewed cleanup even after Terraform-managed resources are destroyed. Existing budget alerts are not hard caps.
 
-Migration strategy: infrastructure/CSI/DNS/private pull acceptance first; then OCIR byte-identity verification, reproducible Helm/profile changes and qualified state exports/restoration into new volumes. Do not copy raw live state directories or assume a completed checkpoint alone proves Kafka-offset consistency. Preserve originals and backups; qualify model/data/offset parity, restart recovery, manual GitOps sync/rollback and every sequential path before owner cutover acceptance. MinIO licensing, full KFP and GCP-specific course gaps remain deferred. No cloud apply, registry publication or workload migration was performed during readiness. Saved plan identities and commands are consolidated in README; current machine-readable evidence is `.build/m5/readiness.json`.
+Migration strategy: infrastructure/CSI/DNS/private pull acceptance first; then OCIR byte-identity verification, reproducible Helm/profile changes and qualified state exports/restoration into new volumes. Do not copy raw live state directories or assume a completed checkpoint alone proves Kafka-offset consistency. Preserve originals and backups; qualify model/data/offset parity, restart recovery, manual GitOps sync/rollback and every sequential path before owner cutover acceptance. MinIO licensing, full KFP and GCP-specific course gaps remain deferred. No cloud apply, registry publication or workload migration was performed during readiness. Saved plan identities and commands are retained in this architecture record and `.build/m5/readiness.json`; current machine-readable evidence is `.build/m5/readiness.json`.
 
 Actual M5 provision (2026-12-27): Basic OKE private API10.72.2.89:6443 and one managed AMD64 worker10.72.3.122 atv1.35.10 are active. The original K3s node/releases/PVCs remain unchanged. Oracle rejected the proposed `is_immutable=true` on all four repositories. Concurrent OCI-native copies auto-created private repositories in tenancy root; a separately approved four-update recovery moved them into the intended child compartment and applied tags. This deviation is recorded, not treated as original-plan success. The owner explicitly accepted private mutable repositories with digest references and unused-tag checks; production image/security gates are unchanged. Independent pulls verified all four core OCI graphs byte-for-byte, including attestation descriptors and every config/layer digest. No images were rebuilt. No worker received an API signing key or long-lived registry token.
 
@@ -1283,3 +1283,168 @@ Private OKE KServe returned parity predictions for model `liquiditygraph-logisti
 The original K3s Helm releases remain revision1/10 and their Kafka/Redis/Flink PVC identities remain unchanged. OKE uses fresh synthetic runs; historical K3s Kafka offsets, Redis snapshots and Flink state were not migrated. For M5.2-R1, Trino was suspended while Argo Core came up, then restored1/1; `lg-batch/oke-batch-data` stayed Bound at UID `67a281f2-f221-4405-8086-cc9c15dbc2ce`. Flink JM/TM/materializer and Hera controller are0. Owner-approved development exceptions remain specific to exact Argo CD digest `sha256:a7a33ec4006a976e962585ba7333777e5c065ba92e7860b4d5f8a91f6e826910` and its14 HIGH/1 CRITICAL findings. The headless Core overlay pins upstream manifest commit `803c55c4f03d8800ec228b9c24dd302c23df2ec1`; Redis is pinned by digest. The controller has only read-only cluster-scoped Application discovery plus namespace-scoped Argo and smoke deployment permissions. A dedicated target cluster Secret limits API watches to `argocd-gitops-smoke` with cluster resources disabled; the smoke AppProject allows one private repository, one namespace and ConfigMaps only. Argo uses a repository-only read-only GitHub deploy key via SSH-over-443 because worker egress to port22 is unavailable. Commit `3a01b2905719f5b53cb7d9e1c03b6f4f9b436866` synchronized Synced/Healthy; a manual `DRIFT` edit self-healed, commit `f9859907b349d9c57009343bb30f143390610cfb` synchronized, then rollback to A restored ConfigMap value `A` and Synced/Healthy. Exact runtime evidence is retained in ignored `.build/m5/m52-r1-gitops-runtime.json`.
 
 M5.2-R1 functional GitOps acceptance is complete, but the OCI release gate remains blocked. The GitHub `approved-release` Environment does not exist, and `APPROVED_MLFLOW_REGISTRY`, `APPROVED_MLFLOW_TOKEN`, `OCIR_AUTH_USERNAME` and `OCIR_AUTH_TOKEN` are absent. Required-reviewer availability for this private repository depends on the account plan; confirm the GitHub plan supports the rule before dispatch. MLflow remains a private ClusterIP and no private route from a GitHub-hosted runner exists. No release workflow ran and no image digest was published. The latest read-only OCI Usage API daily rollup reported `$0.662594` in `liquiditygraph-oke` for Dec27 through the partial-day query; OCI usage is not real-time. The last owner-confirmed promotional-credit balance remains `$295.79`. No additional infrastructure was created; the existing `$50` additional-spend target and Jan21 teardown date remain in force.
+**MII.1 MinIO runtime qualification (2026-12-27): PASS for bounded integration.** Genuine signed AGPL MinIO remains on its approved private 150Gi PVC. Prior bucket/checksum/restart evidence is retained. The published approved Spark runtime executed S3A → MinIO Delta. Airflow recovery completed both tasks after applying the omitted Trino S3 catalog and namespace Secret references. Independent Trino verified `[10000,10000,503736]`, ten typed columns and `s3://liquiditygraph/delta/mii1-minio-pilot`; persisted output survived Trino recreation. All eight PVCs and v1.0.1 remain preserved. Full-dataset processing remains gated by separate security approval and the capacity plan below. Latest previously collected OCI cost rollup is $12.151532, may lag, and is not a fresh billing total. Approved MinIO storage estimate remains $8.97/month.
+
+## M5.6 operator procedures
+
+### M5.6 credential revocation — not executed
+
+After separately authorized retirement, freeze artifact writes, export/verify all required S3 artifacts and registry metadata, and scale MLflow down. Customer Secret Keys do not expire automatically: target revocation remains January21. Run this Python with the existing OCI CLI interpreter `/home/pnmynh/.local/share/uv/tools/oci-cli/bin/python`. It revokes only the dedicated user's named MLflow key without printing either key component:
+
+```python
+import oci
+
+cfg = oci.config.from_file()
+iam = oci.identity.IdentityClient(cfg)
+users = oci.pagination.list_call_get_all_results(
+    iam.list_users,
+    compartment_id=cfg["tenancy"],
+    name="liquiditygraph-mlflow-artifacts",
+).data
+assert len(users) == 1, "Expected one dedicated MLflow user"
+keys = [
+    k
+    for k in iam.list_customer_secret_keys(user_id=users[0].id).data
+    if k.display_name == "mlflow-artifacts"
+]
+assert len(keys) == 1, "Inspect missing or ambiguous key metadata"
+for key in keys:
+    iam.delete_customer_secret_key(
+        user_id=users[0].id,
+        customer_secret_key_id=key.id,
+    )
+assert not any(
+    k.display_name == "mlflow-artifacts"
+    for k in iam.list_customer_secret_keys(user_id=users[0].id).data
+)
+print("Dedicated MLflow customer key revoked")
+```
+
+Then remove its namespace Secret, while MLflow remains stopped:
+
+```bash
+kubectl --kubeconfig .build/m5/oke.kubeconfig -n lg-registry delete secret mlflow-oci-s3
+```
+
+Artifact access fails after revocation until another authorized key is configured; OCI propagation may lag. Remove the dedicated policy/membership/group/user only under reviewed M5.6 scope. Retain/delete the isolated bucket separately after verified export. These manually created IAM/bucket resources supplement Terraform inventory and will not be removed by existing Terraform destroy plans. Dataset storage and unrelated identities remain excluded. No revocation or teardown was executed.
+
+### M5.6 OCIR pull credential revocation — not executed
+
+After explicit M5.6 approval and after no running OKE workload needs this pull Secret, revoke only the v1.0.1 token and its dedicated IAM resources. The token string is never needed for revocation. First identify the token by its non-secret display name, then delete it; remove the namespaced Secret, scoped policy, membership, user and empty group:
+
+```bash
+OCI_USER_ID=ocid1.user.oc1..aaaaaaaa3xflwt5qlb2uxhnh6eilwbcv5tdksp7lks5u7zosppnew4byl7oa
+OCI_GROUP_ID=ocid1.group.oc1..aaaaaaaaefht5gpqzy7zklcxwhes5ju3snl3nbfmhkn6ckt2rgvwnwvglepa
+OCI_POLICY_ID=ocid1.policy.oc1..aaaaaaaal6qznds4u2vj24wahhw6bra6jrkvd5bmsbd6m3ekahnyrkx3civa
+TOKEN_ID="$(oci iam auth-token list --user-id "$OCI_USER_ID" --all --output json | \
+  python -c "import json,sys; xs=[x for x in json.load(sys.stdin)['data'] if x.get('description')=='liquiditygraph-oke-inference-pull-v1.0.1']; assert len(xs)==1; print(xs[0]['id'])")"
+oci iam auth-token delete --user-id "$OCI_USER_ID" --auth-token-id "$TOKEN_ID" --force
+kubectl --kubeconfig .build/m5/oke.kubeconfig -n liquiditygraph delete secret ocir-pull
+oci iam policy delete --policy-id "$OCI_POLICY_ID" --force
+oci iam group remove-user --group-id "$OCI_GROUP_ID" --user-id "$OCI_USER_ID" --force
+oci iam user delete --user-id "$OCI_USER_ID" --force
+oci iam group delete --group-id "$OCI_GROUP_ID" --force
+```
+
+Verify the token list no longer contains that description, the Secret is absent, and the policy/user/group are deleted. Do not remove the separate `liquiditygraph-mlflow-artifacts` identity, policy, customer key or bucket as part of this OCIR credential procedure. No OCIR revocation or teardown was executed.
+
+
+## OKE operator access and demo procedures
+
+## OCI access and sequential profiles
+
+The original K3s host address, SSH identity and trusted host key are operator-only connection details. Keep them in the approved local SSH configuration, not public-facing material. Preserve strict host verification. Legacy K3s operations use remote `sudo k3s kubectl`; OKE operations use the explicit `.build/m5/oke.kubeconfig` context and never the local current context. Original Helm releases remain `liquiditygraph` revision1 and `lg-observability` revision10. Full application Helm reconciliation is deferred after failed upgrades; do not retry upgrades or replace StatefulSets during demonstrations.
+
+The attached data volume is mounted at `/srv/liquiditygraph/data`; the private Object Storage bucket name is operator-provided. OCI limits are6vCPU/24GiB aggregate workload limits and30GiB minimum free disk. `scripts/oci_workload_profile.py` is the legacy K3s-only switcher; its hostname and cluster checks exclude OKE. OKE operations require `.build/m5/oke.kubeconfig`. OKE profile transitions currently use explicit scaling of Flink JM/TM/materializer, Trino and the Hera controller; KServe predictor replicas remain Knative-autoscaler-owned.
+
+```bash
+: "${OCI_K3S_SSH_TARGET:?set the owner-approved user@host from local SSH configuration}"
+ssh -F /dev/null -i ~/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes \
+  "$OCI_K3S_SSH_TARGET" python3 - batch < scripts/oci_workload_profile.py
+```
+
+| Selection | Independent components | Persistent base |
+|---|---|---|
+| `streaming` | Trino, serving and training controllers suspended | Kafka/Flink/Redis/inference/materializer, observability, MLflow and Eventing retained |
+| `batch` | Trino restored; finite Airflow/Spark stages execute sequentially | Same base and all data retained |
+| `serving` | KServe, cert-manager, Knative Serving and Kourier resumed; Trino suspended | Same base; model bundle unchanged |
+| `training` | Approved namespace-only Argo controller resumed; one task at a time | Same base; DVC/model artifacts preserved |
+
+The legacy helper refuses leaving training while a workflow is Pending or Running. For OKE, verify there is no active Workflow before changing replicas. The current OKE selection is batch plus GitOps: Trino 1/1 Ready, Argo Core 3/3 Ready, Flink JM/TM and materializer 0, Hera controller 0. Trino's `oke-batch-data` PVC remained Bound with UID `67a281f2-f221-4405-8086-cc9c15dbc2ce`. The headless overlay under `infra/oke/argocd-core` pins Argo and Redis by digest and keeps Services ClusterIP. Apply `infra/oke/argocd-core/smoke-access.yaml` separately from the overlay because it spans the Argo and isolated smoke namespaces; then apply the pinned core overlay. A restricted AppProject permits only the private LiquidityGraph repository, the dedicated smoke namespace and ConfigMaps. The controller has read-only cluster Application discovery; its target cluster credential is scoped to the smoke namespace. A pinned commit synced Healthy, manual drift self-healed, and revision A → B → A restored the original ConfigMap. OKE has no automated profile switcher yet. No profile transition deletes a PVC or dataset object.
+
+## Reproduce deployments without replacing accepted releases
+
+Source definitions and exact immutable image references are under `infra/oci`. Existing runtime evidence and operator inputs under ignored `.build` must be securely retained or transferred to another authorized operator; a fresh clone alone does not reproduce saved plans, model bundles, patched runtime staging contexts or approvals. Review image exception expiry before any new execution. Do not rerun Terraform apply to demonstrate the platform.
+
+1. **Streaming:** use the recorded qualified images and simulation configuration from `.build/oci-m3/values.yaml` and later fresh-anomaly evidence. Coordinate producer, running Flink state and Redis clients under one simulation identity. `scripts/oci_anomaly.py` and `oci_anomaly_eventing.py` contain bounded acceptance adapters. Do not repeat one-shot Jobs or modify Flink merely to demonstrate existing results.
+2. **Observability:** `infra/oci/build_observability_chart.py` renders the separate observability chart from monitoring, logging/tracing and auth definitions. Secret names are references; credentials remain external. Existing release10 is accepted. No application chart upgrade is needed to query it.
+3. **Batch:** `scripts/oci_batch_configmaps.py --reference .build/final-five/batch-input/two-partition-reference.json` prepares script/reference ConfigMaps. The two input partitions must already be staged and checksum-verified under `/srv/liquiditygraph/data/batch-final-five/input`. `infra/oci/airflow-cloud-batch.yaml`, `spark-batch.yaml`, `trino-delta.yaml` and `batch-network.yaml` reproduce the accepted independent profile. Fresh executions need new Job and Delta output identities; the accepted finite workflow refuses to overwrite an existing table. Preserve the accepted image aliases in OCI containerd. Earlier Airflow dataset and independent Delta manifests remain useful provenance and regression fixtures.
+4. **Serving:** `scripts/oci_kserve_profile.py` renders approved saved upstream manifests. Install matching CRDs before core resources; controller-owned webhook rules can conflict on reapply, so do not force ownership. `infra/oci/kserve.yaml` and `kserve-network.yaml` define the accepted K3s service; `infra/oke/kserve.yaml` defines the private OKE InferenceService with the same qualified model digest. OKE upstream platform manifests and their identity evidence remain under the ignored `.build/m5` qualification directory.
+5. **Training:** matching Argo4.1.8 CRDs come from the official namespace release manifest; `infra/oci/hera-runtime.yaml` contains the namespace controller, executor configuration, RBAC, a1GiB training PVC and private network policies. No Argo server/UI, KFP database or metadata server is installed. Stage `data/training.jsonl` on the dedicated training PVC, verify SHA-256 `2d1c0cdd47206a35cdddd19ddcc7412cae55e92f8e63410e081b17525b2f3b88`, and create `hera-training-input` from `scripts/hera_training_task.py` as `task.py` and the DVC pointer as `training.jsonl.dvc`. Reuse GHCR pull access through a namespaced Secret without printing it. A new independent run must use a fresh PVC/reference in its rendered Workflow if earlier output must be retained. Author with:
+
+```bash
+UV_CACHE_DIR="$PWD/.build/uv-cache" uv tool run --from hera-workflows==7.2.0 \
+  --with pyyaml==6.0.3 python scripts/hera_workflow.py UNIQUE_WORKFLOW_NAME \
+  > .build/hera/workflow.yaml
+```
+
+Select training, review the generated Workflow and submit it only through the trusted OCI session. The four tasks use the existing qualified application image; registration uses the private MLflow REST/artifact API. Return to batch after verifying success.
+
+## Private end-to-end demonstration
+
+M5.5 is prepared for private demonstration and pull-request review. The ignored `.build/m5/m55/live-snapshot.json` was collected read-only through the explicit OKE context. It records the node, Argo application, service exposure, PVC UIDs, Prometheus scrape values, current kubelet stats, current cost rollup, and hashes of accepted Airflow, MLflow, KServe, Eventing, promotion and Grafana evidence. The capture did not restart workloads, change profiles or write application data. It found batch plus GitOps selected: inference and cAdvisor targets were up; materializer was down because it is suspended in this profile. Six failed Pods in the all-namespace view are retained terminal job records. All41 currently Running Pods had every listed container ready; all seven PVCs were Bound with protected identities unchanged. Effective declared workload limits were5.75vCPU/24,320MiB (23.75GiB), under the6/24 cap. Kubelet reported0.191CPU,6.11GiB working set and66,699,419,648 bytes free (62.13GiB), above the30GiB reserve; `kubectl top` remains unavailable.
+
+Use the explicit OKE context for the current platform; the SSH/K3s procedure below is retained for the original accepted environment. Start with:
+
+```bash
+kubectl --kubeconfig .build/m5/oke.kubeconfig get nodes
+kubectl --kubeconfig .build/m5/oke.kubeconfig -n argocd get application liquiditygraph-inference
+kubectl --kubeconfig .build/m5/oke.kubeconfig get inferenceservices.serving.kserve.io -A
+kubectl --kubeconfig .build/m5/oke.kubeconfig get svc -A
+kubectl --kubeconfig .build/m5/oke.kubeconfig get pvc -A
+```
+
+Show `.build/m5/final-acceptance.json` as the single consolidated acceptance report. Use its evidence links for pipeline runs instead of resubmitting workloads. The current OKE batch table is `delta.batch.airflow` with10,000 records; the1,091,693-record batch is prior OCI acceptance, not the OKE pilot. Trino catalog registration may need the existing Airflow registration task after a restart; the Delta files remain retained. HPA1→2→1 was qualified on original OCI K3s and has not been migrated to FastAPI on OKE. No new release dispatch is needed to demonstrate the accepted image.
+
+
+1. **Cloud and identity (2 minutes):** show the existing OCI compute/registry and OKE node. In OKE show the node Ready, Argo `liquiditygraph-inference` Synced/Healthy at its approved promotion revision, Services ClusterIP, and seven PVCs Bound. Compare PVC UIDs with the saved baseline. Show the private Object Storage inventory (800 objects,107,374,182,613 physical bytes) without downloading or regenerating the dataset.
+2. **Streaming and anomaly (3 minutes):** show the accepted Kafka→Flink→Redis→inference path and fresh anomaly decision/Eventing receipt evidence. Keep the original K3s and OKE simulation identities separate. Use accepted fresh evidence instead of presenting an over-300-second Redis snapshot as live. Eventing was one best-effort in-memory delivery; do not claim durability or exactly-once.
+3. **Serving and observability (3 minutes):** use private localhost forwarding only. Show NGINX unauthorized rejection and authorized prediction evidence without typing credentials into the recording. Show Grafana/Prometheus data and match one saved trace ID across Tempo and structured logs in Loki. Current Prometheus evidence has inference and cAdvisor up; materializer is intentionally down in the batch profile. HPA1→2→1 is historical K3s evidence, not OKE HPA acceptance.
+4. **Batch (3 minutes):** show the successful Airflow task order, Spark/Delta output and independent Trino readback for the1,091,693-record qualification and separate10,000-record OKE pilot. A read-only SQL demonstration may query the existing table. If Trino restarted, its existing Airflow registration step may need replay; do not write a new batch or claim full100GiB processing.
+5. **Training (2 minutes):** show the existing Hera workflow's preprocessing, training, evaluation and MLflow registration, the7,200-row DVC lineage, model identity, metrics and checksum. Do not resubmit. Standalone Hera is not Kubeflow Pipelines.
+6. **KServe and close (2 minutes):** show the Ready private InferenceService and saved prediction parity, scale-to-zero and cold-start evidence. Do not wake a scale-to-zero predictor just for a screenshot unless the serving profile is selected and resource headroom is confirmed. Restore batch after any approved profile transition and confirm protected PVC identities.
+
+**Screenshot plan:** capture the OCI/OCIR identity and cost view, OKE/Argo status, populated Grafana panels, successful Airflow DAG record, MLflow model/run, KServe result, and anomaly/Eventing receipt. Use the owner's private browser and loopback forwarding for Grafana/MLflow. Argo Core and the finite Airflow execution are demonstrated with CLI evidence because their web UIs are not deployed. Keep screenshots in ignored `.build/m5/m55/screenshots/` with owner-only local permissions. Never commit images containing private addresses, account identifiers, credentials, payloads or Secret details. This execution environment has no browser screenshot utility and Grafana's render request did not produce a PNG, so no screenshot is claimed as captured. Existing JSON/runtime evidence is retained for the private demo.
+
+For an owner workstation with the approved kubeconfig/tunnel, these loopback-only commands expose no public endpoint:
+
+```bash
+kubectl --kubeconfig .build/m5/oke.kubeconfig -n liquiditygraph \
+  port-forward --address=127.0.0.1 svc/oci-grafana 3000:3000
+kubectl --kubeconfig .build/m5/oke.kubeconfig -n lg-registry \
+  port-forward --address=127.0.0.1 svc/mlflow 5000:5000
+kubectl --kubeconfig .build/m5/oke.kubeconfig -n liquiditygraph \
+  port-forward --address=127.0.0.1 svc/oci-inference-auth 18091:8080
+```
+
+Open Grafana at `http://127.0.0.1:3000`, MLflow at `http://127.0.0.1:5000`, and the gateway at `http://127.0.0.1:18091`. Enter credentials interactively; do not put them in command history or screenshots. Capture only the relevant result panels and redact account/resource identifiers before any external use.
+
+Historical acceptance evidence is indexed in the architecture/roadmap: `.build/oci-m3/`, `.build/oci-m4/`, `.build/oci-fasttrack-phase2/`, `.build/final-five/`, `.build/oci-dataset/`, `.build/final-three/` and `.build/hera/`. Do not delete those directories during publication cleanup.
+
+## M5.6 teardown plan — not executed
+
+Teardown is a later, separately authorized operation. Before it, refresh the OCI Usage API and Console credit balance, account for volume/registry/Object Storage charges that continue after compute stops, and confirm the January21,2027 target and January23 trial expiry against the$225 ceiling and$75 reserve. The latest read-only M5.5 Usage API rollup reported$8.960758 total and$2.243737 in the OKE compartment through a partial-day window; the last owner-confirmed promotional balance was$295.79. Usage rollups can lag and the Console balance still needs an owner refresh before teardown.
+
+1. After owner approval, freeze new workflow dispatches and Argo promotions; confirm no Airflow, Spark, Hera or inference operation is running.
+2. Securely preserve the OKE/Argo snapshot, image digest,800-object inventory and checksums, DVC/model hashes, MLflow lineage, Delta data and catalog notes, PVC identities and accepted runtime evidence. Keep `.build` material in encrypted owner-controlled storage; never copy kubeconfigs, Terraform state or credentials to Git.
+3. Review an exact destroy plan from the authoritative Terraform state. Confirm every OKE, compute, network, OCIR, bucket and volume resource it would remove. Reject plans deleting the100GiB object bucket, model artifacts or protected data until separately backed up and explicitly approved.
+4. After approval, stop OKE compute first if storage decisions are pending; this does not stop billing for boot/data volumes, registry storage or Object Storage. Destroy only the approved resources from the reviewed plan. Verify CSI/PVC reclaim behavior before approving storage deletion.
+5. Retain or delete OCIR repositories and the private bucket only by separate owner decision after checksummed export and readback. Leave original K3s, its releases/PVCs, GCP configuration and any unapproved data untouched.
+
+This plan does not authorize compute stop, destroy, PVC/bucket/repository deletion or a release tag. Never apply a regenerated or broader Terraform plan in place of the reviewed plan.
+
+MII.1 continuation (2026-12-27): native regression passed 250 tests with 7 skips and 86.24% coverage; the sandbox-only AnyIO startup hang does not reproduce natively. No dependency change is needed. Airflow's previous Spark task passed; Trino failed because the deployed catalog lacked the prepared S3 settings. Recovery applies that catalog and namespace Secret references, retaining the completed Spark Job and its saved result.
+
+SeaweedFS retirement preparation: keep historical qualification evidence and opt-in runtime tests until all required consumers and artifact references are inventoried. Do not remove retained data or volumes; the active OKE batch path now targets MinIO, and MLflow uses its separately qualified OCI artifact backend. Retirement is gated on complete MinIO integration acceptance.
+
+Full-dataset capacity plan: measured MinIO available storage is 153,688,176 KiB (146.57 GiB); batch scratch has 52,501,934,080 bytes available (48.90 GiB). Staging 100 GiB in MinIO leaves approximately 46.57 GiB, or 16.57 GiB for Delta output after the 30 GiB reserve. Do not assume the output fits: measure pilot compression and extrapolate with a safety margin, then process bounded partitions sequentially without a full scratch copy. Stop before reserve exhaustion. No PVC expansion or full-dataset execution is approved here; a separate security exception is required. Existing approved MinIO capacity costs about $8.97/month; no additional capacity is allocated.

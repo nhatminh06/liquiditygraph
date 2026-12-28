@@ -57,4 +57,6 @@ for artifact in ("derby", "derbyshared", "derbytools", "derbyclient", "derbynet"
         fetch("org.apache.derby", artifact, "10.17.1.0")
 fetch("io.delta", "delta-spark_2.13", "4.3.0")
 fetch("io.delta", "delta-storage", "4.3.0")
+fetch("org.apache.hadoop", "hadoop-aws", "3.4.2")
+fetch("software.amazon.awssdk", "bundle", "2.29.52")
 print("Patched runtime jars verified against Maven SHA-512")
