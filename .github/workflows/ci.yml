@@ -33,18 +33,141 @@ jobs:
       DVC_SITE_CACHE_DIR: /tmp/liquiditygraph-ci-dvc
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docs_only=false
+          if [[ "$EVENT_NAME" == pull_request || "$EVENT_NAME" == push ]] &&
+             [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] &&
+             [[ "$BASE_SHA" != 0000000000000000000000000000000000000000 ]]; then
+            docs_only=true
+            changed=0
+            while IFS= read -r -d '' path; do
+              changed=$((changed + 1))
+              case "$path" in
+                README.md|docs/ARCHITECTURE.md|docs/ROADMAP.md|docs/architecture/liquiditygraph.svg|docs/architecture/liquiditygraph.drawio) ;;
+                *) docs_only=false ;;
+              esac
+            done < <(git diff --name-only --no-renames -z "$BASE_SHA" "$HEAD_SHA")
+            [[ "$changed" -gt 0 ]] || docs_only=false
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+      - name: Validate documentation links and architecture assets
+        if: steps.scope.outputs.docs_only == 'true'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          from urllib.parse import unquote, urlsplit
+          from xml.etree import ElementTree as ET
+
+          for markdown in (Path("README.md"), Path("docs/ARCHITECTURE.md"), Path("docs/ROADMAP.md")):
+              if not markdown.exists():
+                  continue
+              for raw in re.findall(r"\]\(([^)]+)\)", markdown.read_text(encoding="utf-8")):
+                  destination = raw.strip().split(maxsplit=1)[0].strip("<>")
+                  parsed = urlsplit(destination)
+                  if parsed.scheme or parsed.netloc or not parsed.path:
+                      continue
+                  if not (markdown.parent / unquote(parsed.path)).exists():
+                      raise SystemExit(f"broken relative Markdown link in {markdown}: {destination}")
+
+          drawio_path = Path("docs/architecture/liquiditygraph.drawio")
+          svg_path = Path("docs/architecture/liquiditygraph.svg")
+          readme = Path("README.md").read_text(encoding="utf-8")
+          if "![LiquidityGraph end-to-end architecture](docs/architecture/liquiditygraph.svg)" not in readme:
+              raise SystemExit("README architecture image must use its repository-relative SVG path")
+          if "docs/architecture/liquiditygraph.drawio" not in readme:
+              raise SystemExit("README must link the editable Draw.io source")
+          if not drawio_path.is_file() or not svg_path.is_file():
+              raise SystemExit("editable Draw.io source and exported SVG must both be present")
+
+          svg = ET.parse(svg_path).getroot()
+          if svg.tag.rsplit("}", 1)[-1] != "svg":
+              raise SystemExit("architecture export is not an SVG document")
+          for element in svg.iter():
+              for key, value in element.attrib.items():
+                  if key.endswith("href") and not value.startswith(("data:", "#")):
+                      raise SystemExit(f"external or unresolved SVG asset reference: {value[:120]}")
+          if re.search(r"url\(\s*['\"]?(?:https?:)?//", svg_path.read_text(encoding="utf-8"), re.IGNORECASE):
+              raise SystemExit("external SVG CSS asset reference found")
+
+          source = ET.parse(drawio_path).getroot()
+          exported = ET.fromstring(svg.attrib.get("content", ""))
+          source_diagram, export_diagram = source.find("./diagram"), exported.find("./diagram")
+          if source_diagram is None or export_diagram is None or source_diagram.get("name") != export_diagram.get("name"):
+              raise SystemExit("SVG and editable source diagram metadata differ")
+          source_root = source_diagram.find("./mxGraphModel/root")
+          export_root = export_diagram.find("./mxGraphModel/root")
+          if source_root is None or export_root is None:
+              raise SystemExit("Draw.io graph root is missing")
+          cells, exported_cells = source_root.findall("./mxCell"), export_root.findall("./mxCell")
+          ids, exported_ids = [c.get("id") for c in cells], [c.get("id") for c in exported_cells]
+          if len(ids) != len(set(ids)) or len(exported_ids) != len(set(exported_ids)) or set(ids) != set(exported_ids):
+              raise SystemExit("SVG and editable Draw.io cell IDs differ or are not unique")
+          known = set(ids)
+
+          def geometry_signature(cell):
+              geometry = cell.find("./mxGeometry")
+              if geometry is None:
+                  return None
+
+              def normalized(value):
+                  try:
+                      return float(value)
+                  except (TypeError, ValueError):
+                      return value
+
+              attributes = dict(geometry.attrib)
+              for key in ("x", "y", "width", "height"):
+                  attributes.setdefault(key, "0")
+              offset, waypoints = [], []
+              for point in geometry.findall(".//mxPoint"):
+                  values = dict(point.attrib)
+                  for key in ("x", "y"):
+                      values.setdefault(key, "0")
+                  entry = tuple(sorted((key, normalized(value)) for key, value in values.items()))
+                  (offset if point.get("as") == "offset" else waypoints).append(entry)
+              return tuple(sorted((key, normalized(value)) for key, value in attributes.items())), tuple(offset), tuple(waypoints)
+
+          exported_by_id = {cell.get("id"): cell for cell in exported_cells}
+          for cell in cells:
+              counterpart = exported_by_id[cell.get("id")]
+              if cell.attrib != counterpart.attrib or geometry_signature(cell) != geometry_signature(counterpart):
+                  raise SystemExit(f"SVG export content differs from editable Draw.io cell {cell.get('id')}")
+              if cell.get("parent") and cell.get("parent") not in known:
+                  raise SystemExit(f"unknown Draw.io parent: {cell.get('parent')}")
+              for endpoint in ("source", "target"):
+                  if cell.get(endpoint) and cell.get(endpoint) not in known:
+                      raise SystemExit(f"unknown Draw.io {endpoint}: {cell.get(endpoint)}")
+          print(f"Documentation links and SVG/Draw.io consistency passed ({len(ids)} cells).")
+          PY
       - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        if: steps.scope.outputs.docs_only != 'true'
         with:
           version: '0.13.0'
       - run: uv python install 3.14
+        if: steps.scope.outputs.docs_only != 'true'
       - run: uv sync --locked
+        if: steps.scope.outputs.docs_only != 'true'
       - name: Install pinned Helm
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 -o /tmp/helm.tar.gz https://get.helm.sh/helm-v4.3.0-linux-amd64.tar.gz
           echo '86584a54def73570558f66f5111cc53dfed56689637ae32c1201205d494f54fb  /tmp/helm.tar.gz' | sha256sum -c -
           tar -xzf /tmp/helm.tar.gz -C /tmp linux-amd64/helm
           echo /tmp/linux-amd64 >> "$GITHUB_PATH"
       - name: Install pinned kubeconform and Kubernetes schemas
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           mkdir -p .build/kubeconform .build/kubeconform-schemas
           curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 -o /tmp/kubeconform.tar.gz https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
@@ -64,8 +187,11 @@ jobs:
           serviceaccount-v1.json bb601bf7cb05c10fbd5b4ade4d8b9c1467bf342d82e53cc2d8db0c9e7dde5bbf
           SCHEMAS
       - run: helm lint charts/liquiditygraph --strict
+        if: steps.scope.outputs.docs_only != 'true'
       - run: make helm-schema
+        if: steps.scope.outputs.docs_only != 'true'
       - name: Reproduce isolated qualification dataset
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           uv run python -m liquiditygraph dataset --seed 42 --output data/training.jsonl
           uv run python - <<'PY'
@@ -82,19 +208,20 @@ jobs:
           uv run dvc push
           uv run dvc status
       - run: make check
+        if: steps.scope.outputs.docs_only != 'true'
       - run: make notebooks
-        if: github.event_name != 'workflow_dispatch'
+        if: steps.scope.outputs.docs_only != 'true' && github.event_name != 'workflow_dispatch'
       - name: Retrieve exact qualification model and export locked runtime
-        if: github.event_name != 'workflow_dispatch'
+        if: steps.scope.outputs.docs_only != 'true' && github.event_name != 'workflow_dispatch'
         run: |
           mkdir -p .build
           uv export --only-group inference --format requirements-txt --output-file .build/requirements.txt
           uv run python -m liquiditygraph.bundle --registry artifacts/notebook-lifecycle/registry --name liquiditygraph-logistic --version 1 --output .build/model
       - name: Build isolated qualification image (never published)
-        if: github.event_name != 'workflow_dispatch'
+        if: steps.scope.outputs.docs_only != 'true' && github.event_name != 'workflow_dispatch'
         run: docker build --build-arg REVISION="$GITHUB_SHA" -t liquiditygraph-inference:ci .
       - name: Provision verified Trivy
-        if: github.event_name != 'workflow_dispatch'
+        if: steps.scope.outputs.docs_only != 'true' && github.event_name != 'workflow_dispatch'
         run: |
           curl --fail --location --silent --show-error --retry 5 --retry-delay 2 --retry-max-time 60 -o /tmp/trivy.tar.gz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
           echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  /tmp/trivy.tar.gz' | sha256sum -c -
@@ -102,12 +229,12 @@ jobs:
           tar -xzf /tmp/trivy.tar.gz -C "$RUNNER_TEMP/trivy-bin" trivy
           echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
       - name: Security gate
-        if: github.event_name != 'workflow_dispatch'
+        if: steps.scope.outputs.docs_only != 'true' && github.event_name != 'workflow_dispatch'
         run: |
           trivy image --format cyclonedx --output /tmp/liquiditygraph-sbom.json liquiditygraph-inference:ci
           trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 liquiditygraph-inference:ci
       - name: Hardened smoke test
-        if: github.event_name != 'workflow_dispatch'
+        if: steps.scope.outputs.docs_only != 'true' && github.event_name != 'workflow_dispatch'
         run: |
           docker run -d --name liquiditygraph-ci --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 1 --pids-limit 64 --tmpfs /tmp:rw,noexec,nosuid,size=32m -p 127.0.0.1:18085:8000 liquiditygraph-inference:ci
           trap 'docker stop liquiditygraph-ci; docker rm liquiditygraph-ci' EXIT
