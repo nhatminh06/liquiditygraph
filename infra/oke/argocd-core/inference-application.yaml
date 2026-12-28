@@ -22,7 +22,7 @@ spec:
   project: liquiditygraph-inference
   source:
     repoURL: ssh://git@ssh.github.com:443/nhatminh06/liquiditygraph.git
-    targetRevision: 3e342ed4abfe683f10c2ae5596fc17315eee06a2
+    targetRevision: aae23d74f3ad23d2f6a40cf41017ee1991b5e471
     path: infra/oke/inference-promotion
   destination:
     server: https://kubernetes.default.svc.cluster.local
