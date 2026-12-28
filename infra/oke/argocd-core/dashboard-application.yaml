@@ -26,7 +26,7 @@ spec:
   project: liquiditygraph-dashboard
   source:
     repoURL: ssh://git@ssh.github.com:443/nhatminh06/liquiditygraph.git
-    targetRevision: ccdc203af840856106e555d8ad0affefad3e6701
+    targetRevision: 4fdb80117279a039057db2710bafbec3e395fa52
     path: charts/liquiditygraph-dashboard
   destination:
     server: https://kubernetes.default.svc.cluster.local
