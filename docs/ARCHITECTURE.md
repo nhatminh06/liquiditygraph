@@ -1,61 +1,14 @@
 # Architecture — current OCI educational deployment
 
-```mermaid
-flowchart LR
-  Owner[Owner on trusted private access] --> OldVM[Original OCI VM / frozen K3s]
-  Owner --> OKEAPI[Private OKE API through trusted tunnel]
-  GitHub[Private GitHub repository and Actions] -->|owner-authorized release| OCIR[Private OCIR / immutable image digest]
-  GitHub -->|reviewed Git revision| Argo[Private Argo CD / manual sync]
-  Argo --> OKEAPI
-  OCIR -->|worker digest-pinned pull| OKE
-  subgraph OCI[Existing OCI tenancy]
-    OS[Private dataset Object Storage / 100 GiB stored]
-    ArtifactOS[Isolated private MLflow artifact bucket]
-    subgraph K3S[Original single-node K3s / preserved, no cutover]
-      K3SCore[Historical streaming and observability]
-      K3SPVC[Protected Kafka / Redis / Flink PVCs]
-      K3SCore --- K3SPVC
-    end
-    subgraph OKE[Private single-worker OKE / sequential profiles]
-      Profile[Operator selects streaming, batch, serving or training]
-      Producer[Synthetic producer] --> Kafka[Kafka persistent log]
-      Kafka --> Flink[Flink event-time windows]
-      Flink --> Features[Kafka feature topic]
-      Features --> Materializer[Feature materializer]
-      Materializer --> Redis[Redis persistent snapshots]
-      Redis --> API[FastAPI inference]
-      API --> Decisions[Anomaly decisions]
-      Decisions --> Adapter[Bounded CloudEvent adapter]
-      Adapter --> Eventing[Private Knative InMemoryChannel]
-      Auth[Private NGINX gateway] --> API
-      Airflow[Airflow scheduler] --> Spark[Spark batch stage]
-      Spark --> Delta[Delta tables / retained batch PVC]
-      Delta --> Trino[Private Trino SQL]
-      DVC[DVC dataset / 7,200 training rows] --> Hera[Hera-authored Argo workflow]
-      Hera --> Train[Preprocess / train / evaluate]
-      Train --> MLflow[Private MLflow / SQLite registry on PVC]
-      MLflow -->|proxied S3 over verified TLS| ArtifactOS
-      MLflow --- RegistryPVC[Retained SQLite and historical artifact PVC]
-      Bundle[Checksum-qualified model bundle] --> API
-      Bundle --> KServe[Private KServe / Knative Serving / Kourier]
-      API --> Observability[Prometheus / Grafana / Loki / Tempo]
-      DVC -. bounded reference sample .-> Drift[Deterministic Evidently report]
-      Train --> TrainingPVC[Dedicated training PVC]
-    end
-    OS --> Stage[Bounded checksum-verified partition staging]
-    Stage --> Spark
-  end
-  OldVM --> K3SCore
-  OKEAPI --> OKE
-```
+The current end-to-end view is [the LiquidityGraph architecture diagram](architecture/liquiditygraph.svg); its [editable Draw.io source](architecture/liquiditygraph.drawio) is maintained alongside it.
 
-The diagram shows accepted components, not simultaneous activation. Batch input uses bounded checksum-verified partitions; full100GiB Spark processing is not accepted. Standalone Hera is accepted, while full Kubeflow Pipelines, genuine MinIO and GCP-specific runtime requirements remain deferred. The model bundle is checksum-qualified; training registers a candidate in MLflow and does not automatically promote it into inference. OKE uses fresh synthetic input and shares no historical Kafka offsets or Redis snapshots with frozen K3s. Public observations, synthetic transactions and simulated exposures remain distinct; synthetic metrics establish software behavior only.
+OKE workloads use sequential profiles. The bounded MinIO → Spark/S3A → Delta → Trino integration passed, while the stored 100 GiB dataset has not been processed in full. Standalone Hera and OCI-backed MLflow are accepted; full Kubeflow Pipelines and GCP-specific runtime requirements remain deferred. Training does not automatically promote a model into inference. Public observations, synthetic transactions and simulated exposures retain separate provenance, and model outputs are not validated production risk signals.
 
 ## Delivery and operations
 
 OCI is the actual cloud deployment and qualification target. The accepted inference image was published to private OCIR and promoted by manually synchronized Argo CD. Original K3s Helm revisions1 and10 remain frozen, with no cutover. `scripts/oci_workload_profile.py` remains K3s-only; OKE profile transitions are explicit operator scaling. At the M5.5 snapshot, OKE is in batch plus GitOps: Trino is Ready; Flink JM/TM, materializer and Hera controller are suspended; KServe remains Knative-autoscaler-owned. The OKE workload ceiling is6CPU/24GiB with a30GiB free-disk reserve. `kubectl top` is unavailable because the Metrics API is not installed; the fresh authenticated kubelet sample and declared Pod limits are recorded in ignored `.build/m5/m55/live-snapshot.json`. No cutover, old-VM retirement or automated OKE profile switcher is claimed.
 
-All application endpoints are private. Runtime artifacts, scans, SBOMs, approvals, Terraform state and dataset objects remain outside Git. Production gates remain strict; digest-specific educational exceptions are development-only and expire January21,2027. GitHub Actions published the approved inference digest; Argo CD is configured for manual promotion and is Synced/Healthy at the approved inference revision. No public endpoint, main-branch merge, release tag, visibility change, cutover or automatic deployment is authorized by this documentation. Full application Helm reconciliation remains deferred after failed upgrades; accepted values must be preserved during separately reviewed maintenance. Full KFP, MinIO licensing and GCP-specific cloud requirements remain deferred.
+Application endpoints and cluster APIs remain private. Runtime artifacts, scans, SBOMs, approvals, Terraform state and dataset objects remain outside Git. Production gates remain strict; digest-specific educational exceptions are development-only and expire January 21, 2027. GitHub Actions published the approved inference digest; Argo CD uses manual promotion and is Synced/Healthy at the approved inference revision. The repository and v1.0.1 release are public, while no OCI endpoint is exposed publicly. Full application Helm reconciliation, full Kubeflow Pipelines, GCP-specific runtime requirements, and full-dataset processing remain deferred; MinIO bounded integration is accepted.
 
 The sections below preserve milestone decisions and historical qualification evidence. Later dated entries supersede earlier blocked/planned statuses. Current project overview is in [README](../README.md); private access and demo procedures are retained in the operator section below.
 

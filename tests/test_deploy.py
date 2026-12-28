@@ -106,7 +106,9 @@ def test_release_build_uses_hosted_runner_and_main_only_exact_approval():
         for x in workflow["jobs"]["qualify"]["steps"]
         if x.get("name") == "Build isolated qualification image (never published)"
     )
-    assert qualification_build["if"] == "github.event_name != 'workflow_dispatch'"
+    assert qualification_build["if"] == (
+        "steps.scope.outputs.docs_only != 'true' && github.event_name != 'workflow_dispatch'"
+    )
     for job_name in ("authorize-release", "approved-release-image"):
         job = workflow["jobs"][job_name]
         assert "github.actor == 'nhatminh06'" in job["if"]
@@ -156,6 +158,40 @@ def test_release_build_uses_hosted_runner_and_main_only_exact_approval():
         "--resource memory=2g"
         in next(x for x in steps if x.get("id") == "security-scan")["run"]
     )
+
+
+def test_docs_only_ci_keeps_required_check_and_uses_exact_allowlist():
+    from pathlib import Path
+
+    import yaml
+
+    workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
+    qualify = workflow["jobs"]["qualify"]
+    assert "if" not in qualify and "needs" not in qualify
+    steps = qualify["steps"]
+    scope = next(step for step in steps if step.get("id") == "scope")
+    allowed = (
+        "README.md|docs/ARCHITECTURE.md|docs/ROADMAP.md|"
+        "docs/architecture/liquiditygraph.svg|docs/architecture/liquiditygraph.drawio"
+    )
+    assert allowed in scope["run"]
+    assert (
+        '[[ "$EVENT_NAME" == pull_request || "$EVENT_NAME" == push ]]' in scope["run"]
+    )
+    docs = next(
+        step
+        for step in steps
+        if step.get("name") == "Validate documentation links and architecture assets"
+    )
+    assert docs["if"] == "steps.scope.outputs.docs_only == 'true'"
+    assert "workflow_dispatch" not in docs["if"]
+    for job_name in ("authorize-release", "approved-release-image"):
+        job = workflow["jobs"][job_name]
+        assert "docs_only" not in job["if"]
+        assert all(
+            "steps.scope.outputs.docs_only" not in step.get("if", "")
+            for step in job.get("steps", [])
+        )
 
 
 def test_release_manifest_is_explicitly_authorized_and_keeps_qualified_model():

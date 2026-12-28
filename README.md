@@ -4,6 +4,14 @@ LiquidityGraph is an educational financial risk intelligence and MLOps platform.
 
 Public financial observations, deterministic synthetic transactions, and simulated exposure relationships keep separate provenance. Model outputs demonstrate software behavior; they are not validated production risk signals.
 
+## Architecture
+
+![LiquidityGraph end-to-end architecture](docs/architecture/liquiditygraph.svg)
+
+<sub>[Editable Draw.io source](docs/architecture/liquiditygraph.drawio) · Technology marks are shown for identification. The [Simple Icons license](https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md) and [trademark disclaimer](https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md) apply; individual brand rights remain with their owners.</sub>
+
+The system runs bounded workload profiles rather than every workload at once. The stored 100 GiB dataset has not been processed in full. A 10,000-record Airflow → Spark/S3A → MinIO Delta → Trino trial passed; full-dataset processing remains deferred.
+
 ## Key features
 
 - Kafka and Flink event processing with Redis-backed online features and FastAPI inference.
@@ -12,29 +20,6 @@ Public financial observations, deterministic synthetic transactions, and simulat
 - Private OKE serving with KServe, immutable OCIR images, guarded GitHub Actions release builds, and manually synchronized Argo CD.
 - Prometheus, Grafana, Loki, and Tempo instrumentation.
 - Private MinIO S3 storage with scoped credentials and restart-persistent objects; bounded Spark/S3A → Delta → Trino integration passed.
-
-## Architecture
-
-```mermaid
-flowchart LR
-  DVC[DVC dataset] --> Hera
-  OCI[OCI Object Storage]
-  Bundle[Checksum-verified release bundle] --> Actions[Guarded build + scan + SBOM + parity]
-  Actions --> OCIR[Private immutable image digest]
-  subgraph OKE[Private OKE]
-    Sources[Public observations + synthetic transactions + simulated exposures]
-    Sources --> Kafka[Kafka] --> Flink[Flink windows] --> Redis[Redis features] --> Inference[Private inference service]
-    Sources --> Stage[Bounded object staging] --> Airflow[Airflow] --> Spark[Spark + Delta] --> Trino[Trino SQL]
-    Hera[Hera training workflow] --> MLflow[Private MLflow registry]
-    MLflow -->|S3-compatible API| OCI
-    MLflow --> Bundle
-    OCIR --> Argo[Manual Argo CD sync] --> Inference
-    MinIO[MinIO + persistent bucket]
-  end
-  MinIO -->|S3A: bounded integration verified| Spark
-```
-
-The system runs bounded profiles rather than every workload at once. The stored 100 GiB dataset has not been processed in full. A 10,000-record Airflow → Spark/S3A → MinIO Delta → Trino trial passed. Full-dataset processing remains deferred pending exact image security identity reconciliation and capacity measurement.
 
 ## Technology stack
 
